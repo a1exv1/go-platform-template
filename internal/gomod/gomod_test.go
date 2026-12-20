@@ -27,7 +27,7 @@ func TestRaise(t *testing.T) {
 		{Path: "example.com/core", Version: "v0.6.0"},     // ниже — поднять
 		{Path: "example.com/http", Version: "v0.2.0"},     // выше, чем в шаблоне — не понижать
 		{Path: "example.com/pg", Version: "v0.1.1"},       // нет — добавить
-		{Path: "example.com/indirect", Version: "v1.0.0"}, // равна — не трогать
+		{Path: "example.com/indirect", Version: "v1.0.0"}, // косвенная — становится прямой
 	}, []string{"example.com/tool/cmd/a", "example.com/tool/cmd/b"})
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestRaise(t *testing.T) {
 	s := string(got)
 	for _, want := range []string{
 		"example.com/core v0.6.0", "example.com/http v0.3.0", "example.com/pg v0.1.1",
-		"example.com/indirect v1.0.0 // indirect", "example.com/tool/cmd/a", "example.com/tool/cmd/b",
+		"example.com/indirect v1.0.0\n", "example.com/tool/cmd/a", "example.com/tool/cmd/b",
 		"module github.com/example/orders", "go 1.26.0",
 	} {
 		if !strings.Contains(s, want) {
@@ -60,5 +60,71 @@ func TestRaiseNoChangeKeepsBytes(t *testing.T) {
 func TestRaiseBrokenGoMod(t *testing.T) {
 	if _, err := gomod.Raise(t.Context(), []byte("<<<<<<< conflict\n"), nil, nil); err == nil || !strings.Contains(err.Error(), "go mod edit") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// Новые модули и косвенные, ставшие прямыми, попадают в блок прямых
+// зависимостей — как после go mod tidy в новом сервисе.
+func TestRaisePutsNewModulesIntoDirectBlock(t *testing.T) {
+	const tidy = `module github.com/example/orders
+
+go 1.26.0
+
+require (
+	example.com/core v0.5.0
+	example.com/http v0.3.0
+)
+
+require (
+	example.com/pgx v1.5.0 // indirect
+	example.com/zap v1.0.0 // indirect
+)
+`
+	got, err := gomod.Raise(t.Context(), []byte(tidy), []feature.Module{
+		{Path: "example.com/alpha", Version: "v1.0.0"},
+		{Path: "example.com/pgx", Version: "v1.4.0"}, // косвенная, выше границы: версия остаётся
+		{Path: "example.com/zz", Version: "v0.1.0"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `module github.com/example/orders
+
+go 1.26.0
+
+require (
+	example.com/alpha v1.0.0
+	example.com/core v0.5.0
+	example.com/http v0.3.0
+	example.com/pgx v1.5.0
+	example.com/zz v0.1.0
+)
+
+require example.com/zap v1.0.0 // indirect
+`
+	if string(got) != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestRaiseWithoutDirectBlock(t *testing.T) {
+	for name, in := range map[string]string{
+		"нет require":      "module m.io/x\n\ngo 1.26.0\n",
+		"одна строка":      "module m.io/x\n\ngo 1.26.0\n\nrequire example.com/core v0.5.0\n",
+		"только косвенные": "module m.io/x\n\ngo 1.26.0\n\nrequire (\n\texample.com/a v1.0.0 // indirect\n\texample.com/b v1.0.0 // indirect\n)\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := gomod.Raise(t.Context(), []byte(in), []feature.Module{{Path: "example.com/new", Version: "v1.0.0"}}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(got), "example.com/new v1.0.0") || strings.Contains(string(got), "new v1.0.0 // indirect") {
+				t.Fatalf("got:\n%s", got)
+			}
+			// Результат разбирается go.
+			if _, err := gomod.Raise(t.Context(), got, nil, []string{"example.com/t/cmd/x"}); err != nil {
+				t.Fatalf("go.mod после правки не разбирается: %v\n%s", err, got)
+			}
+		})
 	}
 }
