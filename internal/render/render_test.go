@@ -3,6 +3,7 @@ package render_test
 import (
 	"bytes"
 	"go/format"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	templatedata "github.com/a1exv1/go-platform-template/template"
 
+	"github.com/a1exv1/go-platform-template/internal/pins"
 	"github.com/a1exv1/go-platform-template/internal/render"
 	"github.com/a1exv1/go-platform-template/internal/stamp"
 	"github.com/a1exv1/go-platform-template/internal/tree"
@@ -284,5 +286,43 @@ func TestRealTemplateGoModHasOnlySelected(t *testing.T) {
 	}
 	if strings.Contains(string(f.Data), "tool") {
 		t.Errorf("директива tool без возможности connect:\n%s", f.Data)
+	}
+}
+
+// renovateMarker — маркеры, по которым Renovate находит версию в файле.
+var renovateMarker = regexp.MustCompile(`(?i)#\s*renovate[-a-z]*:|datasource=`)
+
+// В файлах платформы нет ничего, что обновляет Renovate сервиса: ни маркеров,
+// ни закреплений из pins.yaml. Файл платформы перезаписывает генератор, и
+// правка бота разошлась бы со штампом (ADR 0014).
+func TestRealTemplatePlatformFilesHaveNothingForRenovate(t *testing.T) {
+	pinSet, err := pins.Load(templatedata.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ci := range []string{"github", "gitlab"} {
+		s := spec("otel", "http", "connect", "postgres")
+		s.CI = ci
+		res, err := render.Render(templatedata.FS, version, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		platform := 0
+		for _, p := range res.Tree.Paths() {
+			f, _ := res.Tree.Get(p)
+			if f.Class != tree.Platform {
+				continue
+			}
+			platform++
+			if renovateMarker.Match(f.Data) {
+				t.Errorf("%s (%s): в файле платформы маркер Renovate", p, ci)
+			}
+			if names := pinSet.Matches(f.Data); len(names) > 0 {
+				t.Errorf("%s (%s): в файле платформы закрепление %v — оно должно жить в файле класса merge", p, ci, names)
+			}
+		}
+		if platform == 0 {
+			t.Fatal("в генерации нет файлов платформы: тест ничего не проверил")
+		}
 	}
 }

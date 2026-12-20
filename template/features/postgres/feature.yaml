@@ -2,7 +2,7 @@ name: postgres
 summary: PostgreSQL через go-platform-pg, миграции tern, тестовая база pgtest
 after: [otel]
 modules:
-  - github.com/a1exv1/go-platform-core v0.5.0
+  - github.com/a1exv1/go-platform-core v0.5.1
   - github.com/a1exv1/go-platform-pg v0.1.1
   - github.com/jackc/pgx/v5 v5.13.0
   - github.com/jackc/tern/v2 v2.4.3

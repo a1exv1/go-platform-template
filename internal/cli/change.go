@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -150,8 +151,16 @@ func (a *app) cmdUpgrade(ctx context.Context, args []string) error {
 	}
 
 	spec := render.SpecOf(st)
-	if spec.Features, spec.Detached, err = a.rename(st); err != nil {
+	renamed, err := a.rename(st)
+	if err != nil {
 		return err
+	}
+	spec.Features, spec.Detached = nil, nil
+	for _, f := range st.Features {
+		spec.Features = append(spec.Features, renamed[f.Name])
+		if f.Detached {
+			spec.Detached = append(spec.Detached, renamed[f.Name])
+		}
 	}
 	target, err := render.Render(a.fsys, a.version, spec)
 	if err != nil {
@@ -168,7 +177,7 @@ func (a *app) cmdUpgrade(ctx context.Context, args []string) error {
 		return err
 	}
 	defer cleanup()
-	baseTree, baseStamp, err := loadTree(baseDir)
+	baseTree, baseStamp, err := loadTree(baseDir, renamed)
 	if err != nil {
 		return fmt.Errorf("чистая генерация версии %s: %w", st.Template, err)
 	}
@@ -202,7 +211,8 @@ func otherGenerator(ver string) (name string, args []string) {
 }
 
 // renderOther получает чистую генерацию версии ver по штампу: её делает
-// генератор этой версии командой render (замороженный контракт).
+// генератор этой версии командой render (замороженный контракт). Владельцы
+// файлов лежат рядом с каталогом генерации: ownersFile.
 func renderOther(ctx context.Context, a *app, ver string, stampData []byte) (string, func(), error) {
 	tmp, err := os.MkdirTemp("", "go-platform-base-*")
 	if err != nil {
@@ -216,17 +226,29 @@ func renderOther(ctx context.Context, a *app, ver string, stampData []byte) (str
 	}
 	out := filepath.Join(tmp, "tree")
 	name, prefix := otherGenerator(ver)
-	if output, err := a.run.Run(ctx, tmp, nil, name, append(prefix, "render", "--stamp", stampFile, "--out", out)...); err != nil {
+	if output, err := a.run.Run(ctx, tmp, nil, name, append(prefix, "render", "--stamp", stampFile, "--out", out, "--owners", ownersFile(out))...); err != nil {
 		cleanup()
 		return "", nil, fmt.Errorf("генератор версии %s: %w\n%s", ver, err, strings.TrimSpace(string(output)))
 	}
 	return out, cleanup, nil
 }
 
-// loadTree читает дерево, записанное командой render.
-func loadTree(dir string) (*tree.Tree, *stamp.Stamp, error) {
+// ownersFile — файл владельцев рядом с каталогом генерации dir.
+func ownersFile(dir string) string { return dir + ".owners.json" }
+
+// loadTree читает дерево, записанное командой render, и владельцев его
+// файлов. renamed переводит имена возможностей той версии в нынешние.
+func loadTree(dir string, renamed map[string]string) (*tree.Tree, *stamp.Stamp, error) {
+	data, err := os.ReadFile(ownersFile(dir)) //nolint:gosec // G304: файл временного каталога генерации
+	if err != nil {
+		return nil, nil, fmt.Errorf("владельцы файлов: %w", err)
+	}
+	owners := map[string]owner{}
+	if err := json.Unmarshal(data, &owners); err != nil {
+		return nil, nil, fmt.Errorf("владельцы файлов: %w", err)
+	}
 	t := tree.New()
-	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -238,7 +260,15 @@ func loadTree(dir string) (*tree.Tree, *stamp.Stamp, error) {
 		if err != nil {
 			return err //nolint:wrapcheck // ошибка называет файл
 		}
-		return t.Add(tree.File{Path: filepath.ToSlash(rel), Data: data})
+		rel = filepath.ToSlash(rel)
+		o, ok := owners[rel]
+		if !ok {
+			return fmt.Errorf("у файла %s нет записи о владельце", rel)
+		}
+		if name, ok := renamed[o.Feature]; ok {
+			o.Feature = name
+		}
+		return t.Add(tree.File{Path: rel, Data: data, Class: o.Class, Feature: o.Feature})
 	})
 	if err != nil {
 		return nil, nil, err //nolint:wrapcheck // вызывающий называет версию
@@ -254,52 +284,55 @@ func loadTree(dir string) (*tree.Tree, *stamp.Stamp, error) {
 	return t, st, nil
 }
 
-// rename переносит записи штампа по renames.yaml: возможность, переименованная
-// между версией сервиса и версией генератора, получает новое имя.
-func (a *app) rename(st *stamp.Stamp) (features, detached []string, err error) {
+// rename переводит имена возможностей штампа по renames.yaml: возможность,
+// переименованная между версией сервиса и версией генератора, получает новое
+// имя. Переименования применяются по возрастанию версии.
+func (a *app) rename(st *stamp.Stamp) (map[string]string, error) {
 	data, err := fs.ReadFile(a.fsys, "renames.yaml")
 	if err != nil {
-		return nil, nil, fmt.Errorf("данные шаблона: %w", err)
+		return nil, fmt.Errorf("данные шаблона: %w", err)
+	}
+	type entry struct {
+		From  string `yaml:"from"`
+		To    string `yaml:"to"`
+		Since string `yaml:"since"`
 	}
 	var raw struct {
-		Renames []struct {
-			From  string `yaml:"from"`
-			To    string `yaml:"to"`
-			Since string `yaml:"since"`
-		} `yaml:"renames"`
+		Renames []entry `yaml:"renames"`
 	}
 	if err := yaml.Load(data, &raw, yaml.WithKnownFields()); err != nil {
-		return nil, nil, fmt.Errorf("renames.yaml: %w", err)
+		return nil, fmt.Errorf("renames.yaml: %w", err)
 	}
+	var applicable []entry
+	for _, r := range raw.Renames {
+		after, err := semver.Compare(r.Since, st.Template)
+		if err != nil {
+			return nil, fmt.Errorf("renames.yaml: %w", err)
+		}
+		notLater, err := semver.Compare(r.Since, a.version)
+		if err != nil {
+			return nil, fmt.Errorf("renames.yaml: %w", err)
+		}
+		if after > 0 && notLater <= 0 {
+			applicable = append(applicable, r)
+		}
+	}
+	slices.SortStableFunc(applicable, func(x, y entry) int {
+		c, _ := semver.Compare(x.Since, y.Since) // версии проверены выше
+		return c
+	})
 	names := map[string]string{}
 	for _, f := range st.Features {
 		names[f.Name] = f.Name
 	}
-	for _, r := range raw.Renames {
-		after, err := semver.Compare(r.Since, st.Template)
-		if err != nil {
-			return nil, nil, fmt.Errorf("renames.yaml: %w", err)
-		}
-		notLater, err := semver.Compare(r.Since, a.version)
-		if err != nil {
-			return nil, nil, fmt.Errorf("renames.yaml: %w", err)
-		}
-		if after <= 0 || notLater > 0 {
-			continue
-		}
+	for _, r := range applicable {
 		for orig, cur := range names {
 			if cur == r.From {
 				names[orig] = r.To
 			}
 		}
 	}
-	for _, f := range st.Features {
-		features = append(features, names[f.Name])
-		if f.Detached {
-			detached = append(detached, names[f.Name])
-		}
-	}
-	return features, detached, nil
+	return names, nil
 }
 
 type change struct {
@@ -313,10 +346,8 @@ type change struct {
 
 // change сливает две генерации с рабочей копией и записывает результат.
 func (a *app) change(ctx context.Context, cf changeFlags, c change) error {
-	if !cf.allowDirty {
-		if err := a.requireClean(ctx, cf.dir); err != nil {
-			return err
-		}
+	if err := a.guard(ctx, cf.dir, cf.allowDirty); err != nil {
+		return err
 	}
 	pinSet, err := pins.Load(a.fsys)
 	if err != nil {
@@ -352,11 +383,29 @@ func (a *app) change(ctx context.Context, cf changeFlags, c change) error {
 	return a.postSteps(ctx, cf.dir, cf.offline)
 }
 
-// requireClean отказывает, если в рабочей копии git есть незакоммиченные
-// изменения: после слияния их было бы не отличить от правок генератора.
+// guard проверяет рабочую копию перед записью. С флагом --allow-dirty вне git
+// печатает предупреждение: отката там нет.
+func (a *app) guard(ctx context.Context, dir string, allowDirty bool) error {
+	if !allowDirty {
+		return a.requireClean(ctx, dir)
+	}
+	if !a.insideGit(ctx, dir) {
+		fmt.Fprintln(a.stderr, "Предупреждение: каталог сервиса не под git — изменения генератора будет не отличить от ваших и не отменить.")
+	}
+	return nil
+}
+
+func (a *app) insideGit(ctx context.Context, dir string) bool {
+	out, err := a.run.Run(ctx, dir, nil, "git", "rev-parse", "--is-inside-work-tree")
+	return err == nil && strings.TrimSpace(string(out)) == "true"
+}
+
+// requireClean отказывает, если каталог сервиса не под git или в нём есть
+// незакоммиченные изменения: после слияния их было бы не отличить от правок
+// генератора, а запись — не отменить.
 func (a *app) requireClean(ctx context.Context, dir string) error {
-	if out, err := a.run.Run(ctx, dir, nil, "git", "rev-parse", "--is-inside-work-tree"); err != nil || strings.TrimSpace(string(out)) != "true" {
-		return nil // не репозиторий git: сравнивать не с чем
+	if !a.insideGit(ctx, dir) {
+		return errors.New("каталог сервиса не под git: изменения генератора будет не отличить и не отменить; выполните git init и закоммитьте сервис или повторите с флагом --allow-dirty")
 	}
 	out, err := a.run.Run(ctx, dir, nil, "git", "status", "--porcelain", "--", ".")
 	if err != nil {
@@ -368,9 +417,13 @@ func (a *app) requireClean(ctx context.Context, dir string) error {
 	return nil
 }
 
-func (a *app) cmdDetach(_ context.Context, args []string) error {
+func (a *app) cmdDetach(ctx context.Context, args []string) error {
 	var dir string
-	names, err := a.flags("detach", args, func(f *flag.FlagSet) { f.StringVar(&dir, "dir", ".", "") })
+	var allowDirty bool
+	names, err := a.flags("detach", args, func(f *flag.FlagSet) {
+		f.StringVar(&dir, "dir", ".", "")
+		f.BoolVar(&allowDirty, "allow-dirty", false, "")
+	})
 	if err != nil {
 		return err
 	}
@@ -391,6 +444,9 @@ func (a *app) cmdDetach(_ context.Context, args []string) error {
 		return fmt.Errorf("возможность %s уже отсоединена", name)
 	case st.Template != a.version:
 		return fmt.Errorf("сервис создан из шаблона %s, а генератор — %s; запустите «%s detach %s»", st.Template, a.version, a.runCommand(st.Template), name)
+	}
+	if err := a.guard(ctx, dir, allowDirty); err != nil {
+		return err
 	}
 	spec := render.SpecOf(st)
 	spec.Detached = append(spec.Detached, name)
@@ -437,6 +493,27 @@ func (a *app) cmdCheck(_ context.Context, args []string) error {
 	}
 	slices.Sort(paths)
 	var problems []string
+	// Список возможностей и набор файлов платформы сверяет генератор той же
+	// версии: чужой версии шаблона он не знает.
+	if st.Template == a.version {
+		res, err := render.Render(a.fsys, a.version, render.SpecOf(st))
+		if err != nil {
+			return fmt.Errorf("%s расходится с шаблоном %s: %w", stamp.File, a.version, err)
+		}
+		for _, p := range res.Tree.Paths() {
+			if _, want := res.Stamp.PlatformFiles[p]; !want {
+				continue
+			}
+			if _, have := st.PlatformFiles[p]; !have {
+				problems = append(problems, p+" — нет в "+stamp.File)
+			}
+		}
+		for _, p := range paths {
+			if _, want := res.Stamp.PlatformFiles[p]; !want {
+				problems = append(problems, p+" — записан в "+stamp.File+", но в шаблоне такого файла платформы нет")
+			}
+		}
+	}
 	for _, p := range paths {
 		if err := tree.CheckPath(p); err != nil {
 			return fmt.Errorf("%s: %w", stamp.File, err)

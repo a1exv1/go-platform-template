@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/a1exv1/go-platform-template/internal/feature"
@@ -37,7 +38,7 @@ func (a *app) cmdNew(ctx context.Context, args []string) error {
 		return usagef("нужен флаг --module, например --module github.com/org/orders")
 	}
 	if name == "" {
-		name = path.Base(module)
+		name = defaultName(module)
 	}
 	spec := render.Spec{Module: module, Name: name, CI: ci, Features: splitList(with)}
 	res, err := render.Render(a.fsys, a.version, spec)
@@ -78,10 +79,16 @@ func splitList(s string) []string {
 // Дерево собирается рядом и переносится переименованием: при ошибке записи
 // на месте сервиса ничего не остаётся.
 func writeNewDir(dir string, res *render.Result) error {
-	if err := requireEmpty(dir); err != nil {
+	// Абсолютный путь: «.» и «..» не имеют родителя, рядом с которым можно собирать.
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return fmt.Errorf("каталог %s: %w", dir, err)
+	}
+	exists, err := requireEmpty(dir)
+	if err != nil {
 		return err
 	}
-	parent := filepath.Dir(filepath.Clean(dir))
+	parent := filepath.Dir(dir)
 	if err := os.MkdirAll(parent, tree.DirMode); err != nil { //nolint:gosec // права исходного кода сервиса: tree.FileMode, tree.DirMode
 		return fmt.Errorf("создать каталог %s: %w", parent, err)
 	}
@@ -97,27 +104,41 @@ func writeNewDir(dir string, res *render.Result) error {
 	if err := os.Chmod(tmp, tree.DirMode); err != nil { //nolint:gosec // права исходного кода сервиса: tree.FileMode, tree.DirMode
 		return fmt.Errorf("права каталога: %w", err)
 	}
-	// Пустой каталог назначения убирается: rename поверх каталога не переносим.
-	if err := os.Remove(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("каталог %s: %w", dir, err)
+	if !exists {
+		if err := os.Rename(tmp, dir); err != nil {
+			return fmt.Errorf("перенести сервис в %s: %w", dir, err)
+		}
+		return nil
 	}
-	if err := os.Rename(tmp, dir); err != nil {
-		return fmt.Errorf("перенести сервис в %s: %w", dir, err)
+	// Пустой каталог остаётся на месте (он может быть текущим каталогом
+	// оболочки): в него переносится содержимое.
+	entries, err := os.ReadDir(tmp)
+	if err != nil {
+		return fmt.Errorf("временный каталог: %w", err)
+	}
+	for i, e := range entries {
+		if err := os.Rename(filepath.Join(tmp, e.Name()), filepath.Join(dir, e.Name())); err != nil {
+			for _, moved := range entries[:i] {
+				_ = os.RemoveAll(filepath.Join(dir, moved.Name())) // каталог был пуст: возвращаем как было
+			}
+			return fmt.Errorf("перенести сервис в %s: %w", dir, err)
+		}
 	}
 	return nil
 }
 
-func requireEmpty(dir string) error {
+// requireEmpty проверяет, что каталога нет или он пуст, и сообщает, есть ли он.
+func requireEmpty(dir string) (exists bool, err error) {
 	entries, err := os.ReadDir(dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return nil
+		return false, nil
 	case err != nil:
-		return fmt.Errorf("каталог %s: %w", dir, err)
+		return false, fmt.Errorf("каталог %s: %w", dir, err)
 	case len(entries) > 0:
-		return fmt.Errorf("каталог %s не пуст; укажите новый или пустой каталог", dir)
+		return false, fmt.Errorf("каталог %s не пуст; укажите новый или пустой каталог", dir)
 	}
-	return nil
+	return true, nil
 }
 
 // postSteps выполняет шаги, которым нужна сеть: загрузку модулей, генерацию
@@ -159,4 +180,16 @@ func joinFlags(existing, add string) string {
 		return add
 	}
 	return existing + " " + add
+}
+
+var majorSuffix = regexp.MustCompile(`^v[0-9]+$`)
+
+// defaultName — имя сервиса по пути модуля: последний элемент, а у модуля с
+// суффиксом версии (…/orders/v2) — предпоследний.
+func defaultName(module string) string {
+	name := path.Base(module)
+	if majorSuffix.MatchString(name) && path.Dir(module) != "." {
+		name = path.Base(path.Dir(module))
+	}
+	return name
 }

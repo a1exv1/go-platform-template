@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/a1exv1/go-platform-template/internal/tree"
 )
@@ -47,6 +48,15 @@ func Apply(dir string, p Plan) (err error) {
 		paths = append(paths, path)
 	}
 	slices.Sort(paths)
+	// Все пути проверяются до первой записи.
+	for _, rel := range slices.Concat(paths, p.Deletes) {
+		if err := tree.CheckPath(rel); err != nil {
+			return err //nolint:wrapcheck // ошибка называет путь
+		}
+		if err := noSymlinks(dir, rel); err != nil {
+			return err
+		}
+	}
 	for _, rel := range paths {
 		if err := tree.CheckPath(rel); err != nil {
 			return err //nolint:wrapcheck // ошибка называет путь
@@ -95,6 +105,34 @@ func Apply(dir string, p Plan) (err error) {
 			return fmt.Errorf("удалить %s: %w", rel, err)
 		}
 		done = append(done, b)
+	}
+	// Каталоги, опустевшие после удаления, убираются; откату они не нужны.
+	for _, rel := range p.Deletes {
+		for d := filepath.Dir(filepath.FromSlash(rel)); d != "."; d = filepath.Dir(d) {
+			if os.Remove(filepath.Join(dir, d)) != nil {
+				break // каталог не пуст
+			}
+		}
+	}
+	return nil
+}
+
+// noSymlinks отказывает, если каталог на пути к файлу rel или сам файл —
+// символическая ссылка: запись ушла бы за пределы каталога сервиса.
+func noSymlinks(dir, rel string) error {
+	cur := dir
+	for _, part := range strings.Split(rel, "/") {
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("проверить %s: %w", rel, err)
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%s: на пути символическая ссылка %s; генератор пишет только внутри каталога сервиса — замените ссылку обычным файлом или каталогом", rel, cur)
+		}
 	}
 	return nil
 }

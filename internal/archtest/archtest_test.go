@@ -109,3 +109,17 @@ func TestLayering(t *testing.T) {
 		t.Errorf("пакет данных шаблона импортирует %v; допустим только embed", deps)
 	}
 }
+
+// Файлы шаблона встроены в генератор; файл, который git игнорирует, не
+// попадёт в коммит, и генератор из чистой копии репозитория не соберёт сервис.
+func TestTemplateFilesAreNotIgnored(t *testing.T) {
+	cmd := exec.Command("git", "ls-files", "--others", "--ignored", "--exclude-standard", "--", "template", "internal")
+	cmd.Dir = "../.."
+	out, err := cmd.Output()
+	if err != nil {
+		t.Skip("не рабочая копия git:", err)
+	}
+	if ignored := strings.TrimSpace(string(out)); ignored != "" {
+		t.Fatalf("git игнорирует файлы генератора (поправьте .gitignore):\n%s", ignored)
+	}
+}

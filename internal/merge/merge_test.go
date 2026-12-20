@@ -198,10 +198,10 @@ func TestNewFileBlockedByAuthorFile(t *testing.T) {
 		p := plan(t, nil, next, map[string]string{"a.go": "t\n"})
 		untouched(t, p, "a.go")
 	}
-	// Файл платформы пишется всегда.
-	p := plan(t, nil, map[string]file{"gen.go": {"t\n", tree.Platform, ""}}, map[string]string{"gen.go": "mine\n"})
-	if written(t, p, "gen.go") != "t\n" {
-		t.Fatal("файл платформы не записан")
+	// Новый файл платформы на месте файла автора — тоже отказ: перезапись была бы молчаливой.
+	next := map[string]file{"gen.go": {"t\n", tree.Platform, ""}}
+	if _, err := run(t, nil, next, map[string]string{"gen.go": "mine\n"}); err == nil || !strings.Contains(err.Error(), "gen.go") {
+		t.Fatalf("ошибка должна назвать gen.go: %v", err)
 	}
 }
 

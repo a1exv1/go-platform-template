@@ -14,6 +14,13 @@
       "description": "Версии в общих данных шаблона (закрепление общего CI)",
       "managerFilePatterns": ["/^template/template\\.yaml$/"],
       "matchStrings": ["(?<currentValue>v\\d[^\\s]*) # renovate: datasource=(?<datasource>[^\\s]+) depName=(?<depName>[^\\s]+)"]
+    },
+    {
+      "customType": "regex",
+      "description": "Инструменты платформы в частях шаблона: маркеров Renovate в них нет, они попали бы в файл платформы сервиса. Сумму checksums_sha256 в PR поправить руками",
+      "managerFilePatterns": ["/^template/features/[^/]+/parts/platform-tools\\.yaml$/"],
+      "matchStrings": ["repo: (?<depName>[^\\s]+)\\n\\s+version: (?<currentValue>v\\d[^\\s]*)"],
+      "datasourceTemplate": "github-releases"
     }
   ]
 }

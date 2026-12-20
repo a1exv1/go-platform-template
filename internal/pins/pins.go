@@ -53,6 +53,17 @@ func Load(fsys fs.FS) (*Set, error) {
 	return &Set{pins: raw.Pins}, nil
 }
 
+// Matches возвращает имена закреплений, под выражения которых подходит текст.
+func (s *Set) Matches(data []byte) []string {
+	var names []string
+	for _, p := range s.pins {
+		if p.re.Match(data) {
+			names = append(names, p.Name)
+		}
+	}
+	return names
+}
+
 // Align готовит базу и новое к слиянию с текущим файлом сервиса. Версия в базе
 // заменяется версией сервиса, в новом — наибольшей из версий сервиса и
 // шаблона. Так слияние не понижает версию и не даёт конфликта на строке,

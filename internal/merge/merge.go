@@ -102,6 +102,10 @@ func Merge(ctx context.Context, in Input) (*Plan, error) {
 				plan.Conflicts = append(plan.Conflicts, Conflict{p, "в шаблоне файла больше нет, а в сервисе он изменён: файл оставлен"})
 			}
 
+		case !inBase && inCur && !bytes.Equal(cur, next.Data):
+			// Новый файл шаблона любого класса на месте файла автора.
+			blocked = append(blocked, p)
+
 		case next.Class == tree.Platform:
 			_, wasPlatform := in.BaseStamp.PlatformFiles[p]
 			if inBase && !wasPlatform && inCur && !bytes.Equal(cur, base.Data) && !bytes.Equal(cur, next.Data) {
@@ -110,11 +114,7 @@ func Merge(ctx context.Context, in Input) (*Plan, error) {
 			plan.put(p, next.Data, cur, inCur)
 
 		case !inBase:
-			// Новый файл шаблона: создаётся, если у автора на этом месте пусто.
-			if inCur && !bytes.Equal(cur, next.Data) {
-				blocked = append(blocked, p)
-				continue
-			}
+			// Новый файл шаблона: у автора на этом месте пусто или тот же текст.
 			plan.put(p, next.Data, cur, inCur)
 
 		case next.Class == tree.Service:
@@ -180,7 +180,7 @@ func mergeGoMod(ctx context.Context, in Input, base tree.File, inBase bool, cur 
 	if err != nil {
 		return nil, err //nolint:wrapcheck // ошибка называет версию
 	}
-	data, err := gomod.Raise(ctx, cur, mods, tools)
+	data, err := gomod.Raise(ctx, cur, gomod.GoVersion(next.Data), mods, tools)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // ошибка называет команду
 	}

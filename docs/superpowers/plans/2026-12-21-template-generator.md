@@ -124,7 +124,7 @@ platform_files:
 
 Образец — репозиторий библиотеки `connect` (те же файлы). Отличия:
 
-- workflow `ci` вызывает `go-library.yml` (обоснование — ADR 0014, п. 9);
+- workflow `ci` вызывает `go-library.yml` (обоснование — ADR 0014, п. 11);
 - `renovate.json`: пресет `library` и `customManagers` — версии модулей в `template/features/*/feature.yaml` (datasource `go`) и закрепление `ci` в `template/template.yaml` (`github-tags`);
 - `CLAUDE.md`: абзац о запрете Go-кода заменить: «Архитектура утверждена дизайном генератора; код — по плану»; добавить раздел о данных шаблона (суффикс `.tmpl`, разделители).
 

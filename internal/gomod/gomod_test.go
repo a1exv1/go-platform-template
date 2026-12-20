@@ -23,7 +23,7 @@ tool example.com/tool/cmd/a
 `
 
 func TestRaise(t *testing.T) {
-	got, err := gomod.Raise(t.Context(), []byte(current), []feature.Module{
+	got, err := gomod.Raise(t.Context(), []byte(current), "", []feature.Module{
 		{Path: "example.com/core", Version: "v0.6.0"},     // ниже — поднять
 		{Path: "example.com/http", Version: "v0.2.0"},     // выше, чем в шаблоне — не понижать
 		{Path: "example.com/pg", Version: "v0.1.1"},       // нет — добавить
@@ -48,7 +48,7 @@ func TestRaise(t *testing.T) {
 }
 
 func TestRaiseNoChangeKeepsBytes(t *testing.T) {
-	got, err := gomod.Raise(t.Context(), []byte(current), []feature.Module{{Path: "example.com/core", Version: "v0.4.0"}}, []string{"example.com/tool/cmd/a"})
+	got, err := gomod.Raise(t.Context(), []byte(current), "", []feature.Module{{Path: "example.com/core", Version: "v0.4.0"}}, []string{"example.com/tool/cmd/a"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestRaiseNoChangeKeepsBytes(t *testing.T) {
 }
 
 func TestRaiseBrokenGoMod(t *testing.T) {
-	if _, err := gomod.Raise(t.Context(), []byte("<<<<<<< conflict\n"), nil, nil); err == nil || !strings.Contains(err.Error(), "go mod edit") {
+	if _, err := gomod.Raise(t.Context(), []byte("<<<<<<< conflict\n"), "", nil, nil); err == nil || !strings.Contains(err.Error(), "go mod edit") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -80,7 +80,7 @@ require (
 	example.com/zap v1.0.0 // indirect
 )
 `
-	got, err := gomod.Raise(t.Context(), []byte(tidy), []feature.Module{
+	got, err := gomod.Raise(t.Context(), []byte(tidy), "", []feature.Module{
 		{Path: "example.com/alpha", Version: "v1.0.0"},
 		{Path: "example.com/pgx", Version: "v1.4.0"}, // косвенная, выше границы: версия остаётся
 		{Path: "example.com/zz", Version: "v0.1.0"},
@@ -114,7 +114,7 @@ func TestRaiseWithoutDirectBlock(t *testing.T) {
 		"только косвенные": "module m.io/x\n\ngo 1.26.0\n\nrequire (\n\texample.com/a v1.0.0 // indirect\n\texample.com/b v1.0.0 // indirect\n)\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := gomod.Raise(t.Context(), []byte(in), []feature.Module{{Path: "example.com/new", Version: "v1.0.0"}}, nil)
+			got, err := gomod.Raise(t.Context(), []byte(in), "", []feature.Module{{Path: "example.com/new", Version: "v1.0.0"}}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -122,9 +122,26 @@ func TestRaiseWithoutDirectBlock(t *testing.T) {
 				t.Fatalf("got:\n%s", got)
 			}
 			// Результат разбирается go.
-			if _, err := gomod.Raise(t.Context(), got, nil, []string{"example.com/t/cmd/x"}); err != nil {
+			if _, err := gomod.Raise(t.Context(), got, "", nil, []string{"example.com/t/cmd/x"}); err != nil {
 				t.Fatalf("go.mod после правки не разбирается: %v\n%s", err, got)
 			}
 		})
+	}
+}
+
+// Директива go — нижняя граница: поднимается до версии шаблона, не понижается.
+func TestRaiseGoDirective(t *testing.T) {
+	const mod = "module m.io/x\n\ngo 1.26.0\n"
+	for want, floor := range map[string]string{"go 1.27.0": "1.27.0", "go 1.26.0": "1.25.0"} {
+		got, err := gomod.Raise(t.Context(), []byte(mod), floor, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(got), want+"\n") {
+			t.Errorf("граница %s: нужно %q:\n%s", floor, want, got)
+		}
+	}
+	if got := gomod.GoVersion([]byte(mod)); got != "1.26.0" {
+		t.Errorf("GoVersion = %q", got)
 	}
 }

@@ -7,15 +7,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	goversion "go/version"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 
 	"github.com/a1exv1/go-platform-template/internal/feature"
 	"github.com/a1exv1/go-platform-template/internal/semver"
 )
 
 type modFile struct {
+	Go      string
 	Require []struct {
 		Path, Version string
 		Indirect      bool
@@ -29,7 +32,9 @@ type modFile struct {
 //
 // Новые модули попадают в блок прямых зависимостей, как их расставил бы
 // go mod tidy в новом сервисе: иначе add и new давали бы разный go.mod.
-func Raise(ctx context.Context, current []byte, requires []feature.Module, tools []string) ([]byte, error) {
+//
+// goVersion — нижняя граница директивы go; пустая строка её не трогает.
+func Raise(ctx context.Context, current []byte, goVersion string, requires []feature.Module, tools []string) ([]byte, error) {
 	dir, err := os.MkdirTemp("", "go-platform-gomod-*")
 	if err != nil {
 		return nil, fmt.Errorf("временный каталог: %w", err)
@@ -81,6 +86,9 @@ func Raise(ctx context.Context, current []byte, requires []feature.Module, tools
 			args = append(args, "-require="+m.Path+"@"+version)
 		}
 	}
+	if goVersion != "" && (mod.Go == "" || goversion.Compare("go"+mod.Go, "go"+goVersion) < 0) {
+		args = append(args, "-go="+goVersion)
+	}
 	for _, t := range tools {
 		if !haveTool[t] {
 			args = append(args, "-tool="+t)
@@ -99,7 +107,7 @@ func Raise(ctx context.Context, current []byte, requires []feature.Module, tools
 		if err != nil {
 			return nil, fmt.Errorf("временный go.mod: %w", err)
 		}
-		if err := os.WriteFile(file, insertDirect(data, direct), 0o600); err != nil {
+		if err := os.WriteFile(file, insertDirect(data, direct), 0o600); err != nil { //nolint:gosec // G703: файл во временном каталоге, созданном выше
 			return nil, fmt.Errorf("временный go.mod: %w", err)
 		}
 		// -fmt сортирует строки блока.
@@ -179,4 +187,14 @@ func goModEdit(ctx context.Context, dir string, args ...string) ([]byte, error) 
 		return nil, fmt.Errorf("go mod edit: %w: %s", err, bytes.TrimSpace(stderr.Bytes()))
 	}
 	return out, nil
+}
+
+var goDirective = regexp.MustCompile(`(?m)^go\s+(\S+)\s*$`)
+
+// GoVersion возвращает версию из директивы go файла go.mod или пустую строку.
+func GoVersion(gomod []byte) string {
+	if m := goDirective.FindSubmatch(gomod); m != nil {
+		return string(m[1])
+	}
+	return ""
 }

@@ -1,8 +1,10 @@
 # Инструменты возможностей платформы. Свои инструменты — в .platform-tools.yaml.
+# Версии здесь приходят с версией шаблона, Renovate их не обновляет. Нужна
+# новее — запись с тем же name в .platform-tools.yaml: она перекрывает эту.
 tools:
   - name: tern
     repo: jackc/tern
-    version: v2.4.3 # renovate-pair: datasource=github-release-attachments depName=jackc/tern
+    version: v2.4.3
     checksums_sha256: f144f7d683f71ad65ade69d3d1a4328f3945f91af9f1c5e9c55accbcc437c71e
     checksums: tern_{{.Version}}_checksums.txt
     asset: tern_{{.Version}}_{{.OS}}_{{.Arch}}.tar.gz

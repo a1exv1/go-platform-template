@@ -126,3 +126,42 @@ func TestApplyRejectsEscapingPath(t *testing.T) {
 		t.Fatal("путь вне каталога принят")
 	}
 }
+
+// Запись через символическую ссылку ушла бы за каталог сервиса — отказ до записи.
+func TestApplyRejectsSymlinks(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "internal")); err != nil {
+		t.Skip("символические ссылки недоступны:", err)
+	}
+	err := apply.Apply(dir, apply.Plan{Writes: map[string][]byte{"a.go": []byte("a"), "internal/x.go": []byte("x")}})
+	if err == nil || !strings.Contains(err.Error(), "символическая ссылка") {
+		t.Fatalf("err = %v", err)
+	}
+	for _, p := range []string{filepath.Join(outside, "x.go"), filepath.Join(dir, "a.go")} {
+		if _, err := os.Stat(p); err == nil {
+			t.Fatalf("записан %s", p)
+		}
+	}
+}
+
+// Каталог, опустевший после удаления файла, убирается; непустой остаётся.
+func TestApplyRemovesEmptyDirs(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"a/b/old.go", "a/keep.go"} {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, p), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := apply.Apply(dir, apply.Plan{Deletes: []string{"a/b/old.go"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a/b")); err == nil {
+		t.Fatal("пустой каталог остался")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a/keep.go")); err != nil {
+		t.Fatal("сосед удалён")
+	}
+}

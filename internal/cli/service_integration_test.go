@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -27,6 +28,18 @@ import (
 	"github.com/a1exv1/go-platform-template/internal/feature"
 	"github.com/a1exv1/go-platform-template/internal/stamp"
 )
+
+// TestMain поднимает срок набора: прогон всех деревьев дольше десяти минут —
+// срока go test по умолчанию, а задача test-integration общего CI флаг
+// -timeout не передаёт.
+func TestMain(m *testing.M) {
+	flag.Parse()
+	if err := flag.Set("test.timeout", "45m"); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	os.Exit(m.Run())
+}
 
 // ciTasks — задачи общего CI, которые проходит каждое сгенерированное дерево.
 var ciTasks = []string{"lint", "test", "test-integration", "tidy-check", "generate-check", "arch-lint", "vuln"}
@@ -52,7 +65,7 @@ func newService(t *testing.T, name string, features ...string) string {
 		if code == 0 {
 			break
 		}
-		if attempt == cloneAttempts || !strings.Contains(out.String(), cloneFailure) {
+		if attempt == cloneAttempts || !cloneFailed(out.String()) {
 			t.Fatalf("new: код %d\n%s", code, out.String())
 		}
 		if err := os.RemoveAll(dir); err != nil {
@@ -95,13 +108,21 @@ func git(t *testing.T, dir string, args ...string) {
 	command(t, dir, nil, "git", args...)
 }
 
-// Task клонирует удалённые Taskfile в общий для машины каталог кеша; другой
-// процесс task (соседний прогон, другой репозиторий) может удалить его
-// посреди клонирования. Такой сбой не про генератор — запуск повторяется.
-const (
-	cloneFailure  = "failed to clone repository"
-	cloneAttempts = 4
-)
+// Каталог клонов Task общий для машины; его может удалить чужой процесс task
+// (соседний сеанс, другой репозиторий) посреди запуска. Такой сбой не про
+// генератор — запуск повторяется.
+const cloneAttempts = 4
+
+var cloneFailures = []string{"failed to clone repository", "task-git-repos"}
+
+func cloneFailed(out string) bool {
+	for _, f := range cloneFailures {
+		if strings.Contains(out, f) {
+			return true
+		}
+	}
+	return false
+}
 
 func command(t *testing.T, dir string, env []string, name string, args ...string) string {
 	t.Helper()
@@ -113,7 +134,7 @@ func command(t *testing.T, dir string, env []string, name string, args ...string
 		if err == nil {
 			return string(out)
 		}
-		if attempt == cloneAttempts || !strings.Contains(string(out), cloneFailure) {
+		if attempt == cloneAttempts || !cloneFailed(string(out)) {
 			t.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, out)
 		}
 		time.Sleep(time.Duration(attempt) * time.Second)
@@ -138,8 +159,10 @@ func TestGeneratedServicesPassSharedCI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Деревья идут по очереди: параллельные запуски task портят общий кеш
-	// удалённых Taskfile.
+	// Деревья идут по очереди: Task клонирует удалённые Taskfile в общий для
+	// машины каталог и удаляет его после запуска — параллельные процессы task
+	// портят его друг другу, и ни --remote-cache-dir, ни --offline этого не
+	// меняют.
 	for _, c := range combos {
 		t.Run(c.name, func(t *testing.T) {
 			dir := newService(t, "svc"+c.name, c.features...)
@@ -200,6 +223,18 @@ func TestGeneratedServiceRuns(t *testing.T) {
 	dir := newService(t, "runner", "http")
 	bin := filepath.Join(t.TempDir(), "runner")
 	command(t, dir, nil, "go", "build", "-o", bin, "./cmd/runner")
+
+	// Запуск сразу после new, без окружения: первая строка называет переменную.
+	bare := exec.Command(bin)
+	bare.Env = []string{"PATH=" + os.Getenv("PATH")}
+	out, err := bare.CombinedOutput()
+	if err == nil {
+		t.Fatalf("сервис без SERVICE_NAME запустился:\n%s", out)
+	}
+	first, _, _ := strings.Cut(string(out), "\n")
+	if !strings.Contains(first, "Service (env SERVICE_NAME): buildinfo: Name is required") {
+		t.Fatalf("ошибка без SERVICE_NAME не объясняет причину:\n%s", out)
+	}
 
 	httpAddr, debugAddr := freeAddr(t), freeAddr(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)

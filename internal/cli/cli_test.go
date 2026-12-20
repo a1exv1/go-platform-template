@@ -16,14 +16,16 @@ import (
 
 	"github.com/a1exv1/go-platform-template/internal/render"
 	"github.com/a1exv1/go-platform-template/internal/stamp"
+	"github.com/a1exv1/go-platform-template/internal/tree"
 	"github.com/a1exv1/go-platform-template/internal/version"
 )
 
 // tool — генератор в тесте: настоящий шаблон или фикстура, вывод в буфер.
 type tool struct {
-	t   *testing.T
-	app *app
-	out bytes.Buffer
+	strict bool // не добавлять --allow-dirty
+	t      *testing.T
+	app    *app
+	out    bytes.Buffer
 }
 
 func realTool(t *testing.T) *tool {
@@ -83,14 +85,26 @@ func fixtureTool(t *testing.T, fsys fs.FS, ver string) *tool {
 		if err := res.Tree.WriteTo(dir); err != nil {
 			return "", nil, err
 		}
+		if err := writeOwners(ownersFile(dir), res.Tree); err != nil {
+			return "", nil, err
+		}
 		return dir, func() {}, nil
 	}
 	return tl
 }
 
 // run выполняет команду и возвращает код выхода; вывод остаётся в tl.out.
+// Командам, меняющим сервис, в каталоге без git добавляется --allow-dirty:
+// большинству тестов репозиторий не нужен; отказ вне git проверяет свой тест.
 func (tl *tool) run(args ...string) int {
 	tl.out.Reset()
+	if !tl.strict && len(args) > 0 && slices.Contains([]string{"add", "upgrade", "detach"}, args[0]) {
+		if i := slices.Index(args, "--dir"); i >= 0 && i+1 < len(args) {
+			if _, err := os.Stat(filepath.Join(args[i+1], ".git")); err != nil {
+				args = append(slices.Clone(args), "--allow-dirty")
+			}
+		}
+	}
 	return tl.app.main(tl.t.Context(), args)
 }
 
@@ -295,6 +309,18 @@ func TestNewRefusals(t *testing.T) {
 	readFile(t, empty, ".gitlab-ci.yml")
 	if _, err := os.Stat(filepath.Join(empty, ".github")); err == nil {
 		t.Fatal("в сервисе gitlab есть .github")
+	}
+}
+
+func TestDefaultName(t *testing.T) {
+	for module, want := range map[string]string{
+		"github.com/acme/orders":    "orders",
+		"github.com/acme/orders/v2": "orders",
+		"orders":                    "orders",
+	} {
+		if got := defaultName(module); got != want {
+			t.Errorf("defaultName(%q) = %q, нужно %q", module, got, want)
+		}
 	}
 }
 
@@ -623,6 +649,126 @@ func TestUpgradeDetached(t *testing.T) {
 	tl.ok("check", "--dir", dir)
 }
 
+// Файл отсоединённой возможности, которого в новом шаблоне больше нет, остаётся.
+func TestUpgradeKeepsRemovedFileOfDetached(t *testing.T) {
+	v1 := v1Tool(t)
+	dir := newOffline(t, v1, "sample")
+	v1.ok("detach", "sample", "--dir", dir)
+	fsys := fixtureFS(t, "template-v2")
+	delete(fsys, "features/sample/files/feature_sample.go.tmpl")
+	y := strings.Replace(string(fsys["features/sample/feature.yaml"].Data), "  - {path: feature_sample.go, owner: merge}\n", "", 1)
+	fsys["features/sample/feature.yaml"] = &fstest.MapFile{Data: []byte(y)}
+	out := fixtureTool(t, fsys, fixtureV2).ok("upgrade", "--dir", dir, "--offline")
+	if strings.Contains(out, "feature_sample.go") {
+		t.Fatalf("upgrade тронул файл отсоединённой возможности:\n%s", out)
+	}
+	readFile(t, dir, "feature_sample.go")
+}
+
+// Отсоединённая и переименованная возможность: старые файлы остаются, новые не создаются.
+func TestUpgradeDetachedRenamed(t *testing.T) {
+	v1 := v1Tool(t)
+	dir := newOffline(t, v1, "legacy")
+	v1.ok("detach", "legacy", "--dir", dir)
+	v2Tool(t).ok("upgrade", "--dir", dir, "--offline")
+	readFile(t, dir, "feature_legacy.go")
+	if _, err := os.Stat(filepath.Join(dir, "feature_modern.go")); err == nil {
+		t.Fatal("создан файл отсоединённой возможности")
+	}
+	st, err := stamp.Parse([]byte(readFile(t, dir, stamp.File)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(st.Detached(), []string{"modern"}) {
+		t.Fatalf("штамп: %+v", st.Features)
+	}
+}
+
+// Директива go в тронутом go.mod поднимается до версии шаблона.
+func TestUpgradeRaisesGoDirective(t *testing.T) {
+	dir := newOffline(t, v1Tool(t))
+	edit(t, dir, "go.mod", "go 1.26.0", "go 1.26.0\n\nrequire example.com/own v0.3.0")
+	fsys := fixtureFS(t, "template-v2")
+	y := strings.Replace(string(fsys["template.yaml"].Data), `go: "1.26.0"`, `go: "1.27.0"`, 1)
+	fsys["template.yaml"] = &fstest.MapFile{Data: []byte(y)}
+	fixtureTool(t, fsys, fixtureV2).ok("upgrade", "--dir", dir, "--offline")
+	if got := readFile(t, dir, "go.mod"); !strings.Contains(got, "go 1.27.0\n") || !strings.Contains(got, "example.com/own v0.3.0") {
+		t.Fatalf("go.mod:\n%s", got)
+	}
+}
+
+// Вне git и в грязной рабочей копии команды, меняющие сервис, отказывают до записи.
+func TestChangeRequiresCleanGit(t *testing.T) {
+	v1 := v1Tool(t)
+	v1.strict = true
+	v2 := v2Tool(t)
+	v2.strict = true
+	dir := newOffline(t, v1, "sample")
+	before := snapshot(t, dir)
+	for _, c := range []struct {
+		tl   *tool
+		args []string
+	}{
+		{v1, []string{"add", "legacy", "--dir", dir, "--offline"}},
+		{v1, []string{"detach", "sample", "--dir", dir}},
+		{v2, []string{"upgrade", "--dir", dir, "--offline"}},
+	} {
+		c.tl.fails(exitFail, []string{"не под git", "git init", "--allow-dirty"}, c.args...)
+		assertSameTree(t, snapshot(t, dir), before)
+	}
+	gitInit(t, dir)
+	writeFile(t, dir, "wip.go", "package orders\n")
+	before = snapshot(t, dir)
+	v2.fails(exitFail, []string{"незакоммиченные", "--allow-dirty"}, "upgrade", "--dir", dir, "--offline")
+	v1.fails(exitFail, []string{"незакоммиченные"}, "detach", "sample", "--dir", dir)
+	assertSameTree(t, snapshot(t, dir), before)
+
+	// Вне git с флагом команда идёт, но каждый раз предупреждает: отката нет.
+	bare := newOffline(t, v1, "sample")
+	if out := v1.ok("detach", "sample", "--dir", bare, "--allow-dirty"); !strings.Contains(out, "Предупреждение") || !strings.Contains(out, "не отменить") {
+		t.Fatalf("нет предупреждения:\n%s", out)
+	}
+}
+
+// Возможность в штампе, которой шаблон не знает: каждая команда называет её
+// и ничего не пишет.
+func TestUnknownFeatureInStamp(t *testing.T) {
+	v1 := v1Tool(t)
+	dir := newOffline(t, v1)
+	edit(t, dir, stamp.File, "features: []\n", "features:\n  - name: kafka\n")
+	before := snapshot(t, dir)
+	v1.fails(exitFail, []string{"kafka"}, "check", "--dir", dir)
+	v1.fails(exitFail, []string{"kafka"}, "add", "sample", "--dir", dir, "--offline")
+	v2Tool(t).fails(exitFail, []string{"kafka"}, "upgrade", "--dir", dir, "--offline")
+	assertSameTree(t, snapshot(t, dir), before)
+}
+
+// check сверяет набор файлов платформы со списком возможностей штампа.
+func TestCheckFeatureList(t *testing.T) {
+	v1 := v1Tool(t)
+	dir := newOffline(t, v1)
+	edit(t, dir, stamp.File, "features: []\n", "features:\n  - name: sample\n")
+	v1.fails(exitFail, []string{"sample_gen.go", "нет в " + stamp.File}, "check", "--dir", dir)
+}
+
+// new в существующий пустой каталог, в том числе текущий («.»).
+func TestNewIntoEmptyDir(t *testing.T) {
+	tl := v1Tool(t)
+	dir := filepath.Join(t.TempDir(), "orders")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	tl.ok("new", ".", "--module", "github.com/example/orders", "--offline")
+	readFile(t, dir, stamp.File)
+	readFile(t, dir, "cmd/orders/main.go")
+	left, err := filepath.Glob(filepath.Join(filepath.Dir(dir), ".go-platform-new-*"))
+	if err != nil || len(left) != 0 {
+		t.Fatalf("остался временный каталог: %v %v", left, err)
+	}
+	tl.fails(exitFail, []string{"не пуст"}, "new", ".", "--module", "github.com/example/orders", "--offline")
+}
+
 // Удалённая возможность и новое требование останавливают upgrade до записи.
 func TestUpgradeStopsBeforeWrite(t *testing.T) {
 	dir := newOffline(t, v1Tool(t), "sample")
@@ -667,7 +813,8 @@ func TestUpgradeDelegates(t *testing.T) {
 // Чистую генерацию прошлой версии даёт бинарник из GO_PLATFORM_BIN_DIR.
 func TestRenderOtherUsesBinDir(t *testing.T) {
 	bin := t.TempDir()
-	script := "#!/bin/sh\n# render --stamp F --out D\nmkdir -p \"$5\" && cp \"$3\" \"$5/.platform.yaml\" && echo x > \"$5/file.txt\"\n"
+	script := "#!/bin/sh\n# render --stamp F --out D --owners O\nmkdir -p \"$5\" && cp \"$3\" \"$5/.platform.yaml\" && echo x > \"$5/file.txt\"\n" +
+		`echo '{".platform.yaml":{"class":"special"},"file.txt":{"class":"merge","feature":"old"}}' > "$7"` + "\n"
 	if err := os.WriteFile(filepath.Join(bin, "go-platform@v0.1.0"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -679,11 +826,74 @@ func TestRenderOtherUsesBinDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	tr, got, err := loadTree(dir)
+	tr, got, err := loadTree(dir, map[string]string{"old": "new"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Module != "m.io/x" || tr.Len() != 2 {
 		t.Fatalf("дерево: %v, штамп %+v", tr.Paths(), got)
+	}
+	if f, _ := tr.Get("file.txt"); f.Class != tree.Merge || f.Feature != "new" {
+		t.Fatalf("владелец файла: %+v", f)
+	}
+}
+
+// Файл владельцев команды render — замороженный контракт между версиями
+// генератора: его читает upgrade следующих версий. Правка формата роняет тест.
+func TestRenderOwnersFormat(t *testing.T) {
+	tl := v1Tool(t)
+	dir := t.TempDir()
+	st := &stamp.Stamp{Template: fixtureV1, Module: "m.io/orders", Name: "orders", CI: "github", Features: []stamp.Feature{{Name: "sample"}}}
+	stampFile := filepath.Join(dir, "stamp.yaml")
+	if err := os.WriteFile(stampFile, st.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	owners := filepath.Join(dir, "owners.json")
+	tl.ok("render", "--stamp", stampFile, "--out", filepath.Join(dir, "tree"), "--owners", owners)
+	const want = `{
+  ".platform.yaml": {
+    "class": "special"
+  },
+  "Taskfile.platform.yml": {
+    "class": "platform"
+  },
+  "Taskfile.yml": {
+    "class": "merge",
+    "feature": "base"
+  },
+  "cmd/orders/main.go": {
+    "class": "service",
+    "feature": "base"
+  },
+  "feature_base.go": {
+    "class": "merge",
+    "feature": "base"
+  },
+  "feature_sample.go": {
+    "class": "merge",
+    "feature": "sample"
+  },
+  "features_gen.go": {
+    "class": "platform"
+  },
+  "go.mod": {
+    "class": "special"
+  },
+  "infra.go": {
+    "class": "platform",
+    "feature": "base"
+  },
+  "old.go": {
+    "class": "merge",
+    "feature": "base"
+  },
+  "sample_gen.go": {
+    "class": "platform",
+    "feature": "sample"
+  }
+}
+`
+	if got := readFile(t, dir, "owners.json"); got != want {
+		t.Fatalf("формат файла владельцев изменился:\n%s", got)
 	}
 }
