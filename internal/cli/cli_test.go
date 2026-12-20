@@ -445,7 +445,7 @@ func TestAddKeepsAuthorEdits(t *testing.T) {
 	dir := newOffline(t, tl, "http")
 	edit(t, dir, "internal/bootstrap/bootstrap.go", "return nil\n}", "in.HTTP.Handle(\"GET /orders\", nil)\n\treturn nil\n}")
 	edit(t, dir, "Taskfile.yml", "tasks: {}", "tasks:\n  mine:\n    cmds: [echo mine]")
-	edit(t, dir, "Taskfile.yml", "?ref=v0.6.0", "?ref=v0.9.0")
+	edit(t, dir, "Taskfile.yml", "?ref=v0.7.0", "?ref=v0.9.0")
 	writeFile(t, dir, "internal/app/orders.go", "package app\n")
 	gitInit(t, dir)
 
@@ -895,5 +895,41 @@ func TestRenderOwnersFormat(t *testing.T) {
 `
 	if got := readFile(t, dir, "owners.json"); got != want {
 		t.Fatalf("формат файла владельцев изменился:\n%s", got)
+	}
+}
+
+// tests/service-http — сервис без connect, который CI репозитория прогоняет
+// через go-service.yml общего CI. Он обязан совпадать с тем, что создаёт
+// генератор; пересоздать — task fixture.
+func TestServiceFixtureIsCurrent(t *testing.T) {
+	const dir = "../../tests/service-http"
+	res, err := render.Render(templatedata.FS, version.Version, render.Spec{
+		Module: version.Module + "/tests/service-http", Name: "service-http", CI: "github", Features: []string{"http"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{}
+	for _, p := range res.Tree.Paths() {
+		f, _ := res.Tree.Get(p)
+		want[p] = string(f.Data)
+	}
+	got := snapshot(t, dir)
+	// go.mod и go.sum дополняет go mod tidy.
+	delete(want, render.GoMod)
+	// Лишние файлы ищутся среди отслеживаемых: .bin и отчёты задач git игнорирует.
+	cmd := exec.Command("git", "ls-files", "--", ".")
+	cmd.Dir = dir
+	if out, err := cmd.Output(); err == nil {
+		for _, p := range strings.Fields(string(out)) {
+			if _, ok := want[p]; !ok && p != render.GoMod && p != "go.sum" {
+				t.Errorf("лишний файл %s; выполните task fixture", p)
+			}
+		}
+	}
+	for p, data := range want {
+		if got[p] != data {
+			t.Errorf("%s расходится с генератором; выполните task fixture", p)
+		}
 	}
 }

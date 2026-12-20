@@ -9,7 +9,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -29,20 +28,8 @@ import (
 	"github.com/a1exv1/go-platform-template/internal/stamp"
 )
 
-// TestMain поднимает срок набора: прогон всех деревьев дольше десяти минут —
-// срока go test по умолчанию, а задача test-integration общего CI флаг
-// -timeout не передаёт.
-func TestMain(m *testing.M) {
-	flag.Parse()
-	if err := flag.Set("test.timeout", "45m"); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	os.Exit(m.Run())
-}
-
 // ciTasks — задачи общего CI, которые проходит каждое сгенерированное дерево.
-var ciTasks = []string{"lint", "test", "test-integration", "tidy-check", "generate-check", "arch-lint", "vuln"}
+var ciTasks = []string{"lint", "test", "test-integration", "tidy-check", "generate-check", "arch-lint", "proto-lint", "vuln"}
 
 // sharedAcrossFeatures — модули, которые приходят в сервис и без возможности,
 // объявившей их: транзитивно через другие модули.
@@ -72,34 +59,10 @@ func newService(t *testing.T, name string, features ...string) string {
 			t.Fatal(err)
 		}
 	}
-	applyCIShims(t, dir)
 	git(t, dir, "init", "-q", "-b", "main")
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "init")
 	return dir
-}
-
-// applyCIShims подставляет итоговые файлы, которые общий CI научится собирать
-// сам из файла платформы и файла автора.
-//
-// TODO(ci v0.7.0): удалить вместе с подъёмом закрепления ci в template.yaml.
-func applyCIShims(t *testing.T, dir string) {
-	t.Helper()
-	for from, to := range map[string]string{
-		".go-arch-lint.platform.yml":    ".go-arch-lint.yml",
-		".platform-tools.platform.yaml": ".platform-tools.yaml",
-	} {
-		data, err := os.ReadFile(filepath.Join(dir, from))
-		if os.IsNotExist(err) {
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, to), data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
 }
 
 func git(t *testing.T, dir string, args ...string) {
@@ -174,6 +137,15 @@ func TestGeneratedServicesPassSharedCI(t *testing.T) {
 				t.Errorf("после задач CI дерево изменилось:\n%s", out)
 			}
 			assertNoForeignModules(t, dir, set, c.features)
+			env := []string{"PLATFORM_CI_TOOLS_DIR=" + tools}
+			// Правила платформы из .golangci.platform.yml действуют: пакет вне
+			// стандартной библиотеки в domain роняет lint.
+			assertLintRejects(t, dir, env, "internal/domain/forbidden.go",
+				"package domain\n\nimport _ \"github.com/a1exv1/go-platform-core/health\"\n", "depguard")
+			if slices.Contains(c.features, "postgres") {
+				assertLintRejects(t, dir, env, "internal/app/forbidden.go",
+					"package app\n\nimport _ \"github.com/a1exv1/go-platform-pg\"\n", "use case не знает о PostgreSQL")
+			}
 			if slices.Contains(c.features, "postgres") {
 				out := command(t, dir, []string{"PLATFORM_CI_TOOLS_DIR=" + tools}, ".bin/platform-ci", "tool", "run", "tern", "--", "version")
 				if !strings.Contains(out, "tern v") {
@@ -181,6 +153,34 @@ func TestGeneratedServicesPassSharedCI(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// assertLintRejects: файл с запрещённым импортом роняет task lint, и вывод
+// называет правило. Файл после проверки удаляется.
+func assertLintRejects(t *testing.T, dir string, env []string, rel, content, want string) {
+	t.Helper()
+	path := filepath.Join(dir, filepath.FromSlash(rel))
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(path) //nolint:errcheck // временный файл теста
+	var out []byte
+	var err error
+	for attempt := 1; attempt <= cloneAttempts; attempt++ {
+		cmd := exec.Command("task", "--trusted-hosts", "github.com", "lint")
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), env...)
+		if out, err = cmd.CombinedOutput(); !cloneFailed(string(out)) {
+			break
+		}
+	}
+	if err == nil {
+		t.Errorf("lint пропустил запрещённый импорт в %s", rel)
+		return
+	}
+	if !strings.Contains(string(out), want) {
+		t.Errorf("lint упал на %s, но не назвал %q:\n%s", rel, want, out)
 	}
 }
 

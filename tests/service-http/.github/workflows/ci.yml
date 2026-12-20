@@ -1,0 +1,50 @@
+name: ci
+
+# CI сервиса: проверки задаёт общий workflow go-platform-ci, команды — общий Taskfile.
+# Версия workflow должна совпадать с ?ref= в include Taskfile.yml (проверяет задача version-check);
+# Renovate поднимает их одним PR (группа go-platform-ci).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Ежедневный govulncheck на main: база уязвимостей пополняется без изменений кода.
+    - cron: "17 4 * * *"
+  workflow_dispatch: # обязателен: release.yml запускает CI на теге выпуска
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  service:
+    name: service
+    uses: a1exv1/go-platform-ci/.github/workflows/go-service.yml@v0.7.0
+    permissions:
+      contents: read
+      security-events: write # SARIF golangci-lint в code scanning
+      packages: write # публикация образа в ghcr.io (получает только задача image-publish)
+
+  # Точка расширения для деплоя:
+  # deploy:
+  #   needs: service
+  #   if: needs.service.outputs.image != ''
+  #   ... образ: ${{ needs.service.outputs.image }}, версия: ${{ needs.service.outputs.version }}
+
+  # Единственная обязательная проверка для защиты main: падает, если задача выше упала
+  # или отменена. skipped допустим: по расписанию выполняется только vuln.
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [service]
+    runs-on: ubuntu-slim
+    permissions: {}
+    steps:
+      - name: check results
+        env:
+          SERVICE: ${{ needs.service.result }}
+        run: |
+          test "$SERVICE" = success || test "$SERVICE" = skipped || exit 1

@@ -1,0 +1,14 @@
+# Собирается go-platform из частей возможностей. Не редактировать.
+# Правила линтера от возможностей платформы. Свои правила — в .golangci.local.yml.
+linters:
+  settings:
+    depguard:
+      rules:
+        platform-domain:
+          list-mode: strict
+          files:
+          - "**/internal/domain/**"
+          - "!$test"
+          allow:
+          - $gostd
+          - github.com/a1exv1/go-platform-template/tests/service-http/internal/domain
