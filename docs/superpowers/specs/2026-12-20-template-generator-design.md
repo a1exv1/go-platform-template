@@ -104,8 +104,8 @@ files:
   - path: migrations/.gitkeep
     owner: service
 parts:                  # вклад в собираемые файлы платформы (раздел 4)
-  taskfile: parts/Taskfile.yml
-  archlint: parts/go-arch-lint.yml
+  Taskfile.platform.yml: parts/Taskfile.yml      # ключ — путь собираемого файла
+  .go-arch-lint.platform.yml: parts/go-arch-lint.yml
 ```
 
 Правила:
@@ -162,6 +162,8 @@ func addPostgres(ctx context.Context, cfg pg.Config, app *lifecycle.App, in *Inf
 2. `wire(in, app)` — код автора: из `Infra` собираются адаптеры и use case, обработчики регистрируются на `in.Mux` и `in.Connect`, свои `lifecycle.Worker` добавляются в `app`.
 3. `serveInfra` — вторая сгенерированная функция: возможности, у которых есть шаг запуска, завершают сборку после кода автора. `http` создаёт сервер из заполненного mux и добавляет его в `app`; `connect` монтирует зарегистрированные сервисы на сервер `http`; база добавляет debug-сервер.
 
+Сигнатуры и форма полей `Infra` в примерах этого раздела уточнены сверкой с библиотеками: в [ADR 0014](../../adr/0014-generator-verified-stack.md) `app` в сигнатурах нет, `App` создаётся последним, debug-сервер добавляет база на первом шаге, публичный сервер копит маршруты в `in.HTTP`. Смысл трёх шагов тот же.
+
 У возможности, таким образом, одна или две функции в её файле: `addX` (шаг 1) и необязательная `serveX` (шаг 3). Других точек расширения нет. Генератор в `bootstrap.go` после создания не пишет, и его текст не зависит от набора возможностей: при пустом наборе `wire` пуст.
 
 Пример кода (обработчик `Ping`, запрос к базе) возможность приносит в своих файлах и подключает в своей же `serveX` или `addX`. Поэтому сервис сразу после `new --with connect` отвечает на запрос, а `add connect` даёт тот же результат без правки файлов автора.
@@ -187,8 +189,10 @@ func addPostgres(ctx context.Context, cfg pg.Config, app *lifecycle.App, in *Inf
 │   ├── transport/            # service; входящие обработчики
 │   └── bootstrap/            # bootstrap.go (service), features_gen.go (platform), feature_*.go (merge)
 ├── .platform.yaml            # platform; штамп
-├── .go-arch-lint.yml         # platform; собирается из частей возможностей
-├── .golangci.local.yml       # merge
+├── .go-arch-lint.platform.yml    # platform; правила слоёв, собирается из частей возможностей
+├── .golangci.platform.yml        # platform; правила линтера возможностей, собирается из частей
+├── .golangci.local.yml           # service; правила автора
+├── .platform-tools.platform.yaml # platform; инструменты возможностей, собирается из частей
 ├── Taskfile.yml              # merge; подключает taskfiles/service.yml из ci и Taskfile.platform.yml
 ├── Taskfile.platform.yml     # platform; задачи возможностей, собирается из частей
 ├── renovate.json             # merge; пресет service
@@ -198,9 +202,9 @@ func addPostgres(ctx context.Context, cfg pg.Config, app *lifecycle.App, in *Inf
 └── CLAUDE.md                 # service
 ```
 
-Общий файл, в который возможности вносят вклад, всегда делится на два: собираемый файл класса `platform` и файл автора, который его подключает. Так устроены `Taskfile.yml` и `Taskfile.platform.yml`, конфигурация и список возможностей. Файлы класса `service` (`bootstrap.go`, `config.go`, `README.md`, `CLAUDE.md`) от набора возможностей не зависят. Файлы одной технологии (`buf.yaml`, `buf.gen.yaml`, каталог миграций) принадлежат её возможности целиком; строки `.gitignore` возможность кладёт в `.gitignore` своего каталога.
+Общий файл, в который возможности вносят вклад, всегда делится на два: собираемый файл класса `platform` и файл автора, который его подключает. Так устроены `Taskfile.yml` и `Taskfile.platform.yml`, конфигурация и список возможностей, а также три пары, которые сводит общий CI ([ADR 0014](../../adr/0014-generator-verified-stack.md)): `.golangci.platform.yml` и `.golangci.local.yml`; `.platform-tools.platform.yaml` и `.platform-tools.yaml`; `.go-arch-lint.platform.yml` и `.go-arch-lint.local.yml`. Файлы автора `.platform-tools.yaml` и `.go-arch-lint.local.yml` шаблон не создаёт. Итоговые `.golangci.yml` и `.go-arch-lint.yml` собирает `platform-ci`, они не коммитятся. Собираемый файл не бывает класса `merge`: списки частей и правки автора в одном файле конфликтовали бы при каждом `add`. Файлы класса `service` (`bootstrap.go`, `config.go`, `README.md`, `CLAUDE.md`) от набора возможностей не зависят. Файлы одной технологии (`buf.yaml`, `buf.gen.yaml`, каталог миграций) принадлежат её возможности целиком; строки `.gitignore` возможность кладёт в `.gitignore` своего каталога.
 
-Правила слоёв закрепляет `.go-arch-lint.yml` и depguard: `app` не импортирует модули технологий (`pg`, клиент брокера) — только свои порты; `transport` не импортирует `adapter`.
+Правила слоёв закрепляют `.go-arch-lint.platform.yml` и depguard: `app` не импортирует модули технологий (`pg`, клиент брокера) — только свои порты; `transport` не импортирует `adapter`.
 
 ### 5. Штамп
 
@@ -295,7 +299,7 @@ platform_files:             # sha256 файлов класса platform, для 
 
 - Точные имена и сигнатуры в сгенерированных файлах — по выпущенным версиям библиотек; источник готовых кусков сборки — модули `examples/` библиотек.
 - Инструмент миграций и нужен ли генератор запросов в возможности `postgres` — с проверкой по первоисточникам и записью в ADR.
-- Формат частей `.go-arch-lint.yml` и `.golangci.local.yml`, из которых собирается итоговый файл.
+- Формат частей собираемых файлов — решён в [ADR 0014](../../adr/0014-generator-verified-stack.md): слияние YAML, словари вглубь, списки дописываются.
 - Сообщения об ошибках и вид вывода команд.
 - Проверка контракта с `ci`: `go-service.yml`, `taskfiles/service.yml`, `platform-upgrade`; расхождение — находка для `ci`, а не обход. Известная: README `ci` называет `buf.yaml` обязательным файлом сервиса, а сервис без `connect` его не имеет.
 - Точная форма полей `Infra` для `http`, `connect` и debug-сервера — по публичному API `httpserver` и `connectx`.
