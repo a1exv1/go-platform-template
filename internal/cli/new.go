@@ -19,14 +19,16 @@ import (
 )
 
 func (a *app) cmdNew(ctx context.Context, args []string) error {
-	var module, name, with, ci string
-	var offline bool
+	var module, name, ci string
+	var with listFlag
+	var offline, noGit bool
 	pos, err := a.flags("new", args, func(f *flag.FlagSet) {
 		f.StringVar(&module, "module", "", "")
 		f.StringVar(&name, "name", "", "")
-		f.StringVar(&with, "with", "", "")
+		f.Var(&with, "with", "")
 		f.StringVar(&ci, "ci", "github", "")
 		f.BoolVar(&offline, "offline", false, "")
+		f.BoolVar(&noGit, "no-git", false, "")
 	})
 	if err != nil {
 		return err
@@ -40,7 +42,7 @@ func (a *app) cmdNew(ctx context.Context, args []string) error {
 	if name == "" {
 		name = defaultName(module)
 	}
-	spec := render.Spec{Module: module, Name: name, CI: ci, Features: splitList(with)}
+	spec := render.Spec{Module: module, Name: name, CI: ci, Features: with}
 	res, err := render.Render(a.fsys, a.version, spec)
 	if err != nil {
 		var miss *feature.MissingError
@@ -55,7 +57,59 @@ func (a *app) cmdNew(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Fprintf(a.stdout, "Создан сервис %s в %s: шаблон %s, возможности: %s.\n", name, dir, a.version, featureList(res.Stamp))
-	return a.postSteps(ctx, dir, offline)
+	if !noGit {
+		if err := a.gitInit(ctx, dir); err != nil {
+			return err
+		}
+	}
+	if err := a.postSteps(ctx, dir, offline); err != nil {
+		return err
+	}
+	fmt.Fprintln(a.stdout, "Дальше:")
+	for _, step := range []string{
+		"cd " + dir,
+		"задайте переменные окружения из .env.example (direnv: .envrc; файл не коммитится)",
+		"git add -A && git commit -m \"chore: create service from go-platform template\"",
+		"task --trusted-hosts github.com lint test",
+		fmt.Sprintf("SERVICE_NAME=%s go run ./cmd/%s", name, name),
+		fmt.Sprintf("новая возможность: %s add <имя>; список — команда features", a.runCommand(a.version)),
+	} {
+		fmt.Fprintf(a.stdout, "  %s\n", step)
+	}
+	a.printNotes(res.Features)
+	return nil
+}
+
+// listFlag — флаг-список: значения через запятую, флаг можно повторять.
+type listFlag []string
+
+func (l *listFlag) String() string { return strings.Join(*l, ",") }
+
+func (l *listFlag) Set(s string) error {
+	*l = append(*l, splitList(s)...)
+	return nil
+}
+
+// gitInit создаёт репозиторий сервиса (ветка main, без коммита), если каталог
+// ещё не внутри репозитория: add и upgrade работают только под git.
+func (a *app) gitInit(ctx context.Context, dir string) error {
+	if a.insideGit(ctx, dir) {
+		return nil
+	}
+	if out, err := a.run.Run(ctx, dir, nil, "git", "init", "-q", "-b", "main"); err != nil {
+		return fmt.Errorf("git init: %w: %s; создайте репозиторий сами или повторите с флагом --no-git", err, strings.TrimSpace(string(out)))
+	}
+	fmt.Fprintln(a.stdout, "Создан репозиторий git (ветка main), коммита нет.")
+	return nil
+}
+
+// printNotes печатает подсказки возможностей: что дописать автору.
+func (a *app) printNotes(feats []*feature.Feature) {
+	for _, f := range feats {
+		for _, n := range f.Notes {
+			fmt.Fprintf(a.stdout, "  %s: %s\n", f.Name, n)
+		}
+	}
 }
 
 func featureList(s *stamp.Stamp) string {

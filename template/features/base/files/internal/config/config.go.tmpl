@@ -2,8 +2,6 @@
 package config
 
 import (
-	"fmt"
-
 	"github.com/a1exv1/go-platform-core/config"
 )
 
@@ -17,7 +15,7 @@ type Config struct {
 func Load(opts ...config.Option) (*Config, error) {
 	cfg, err := config.Load[Config](opts...)
 	if err != nil {
-		return nil, fmt.Errorf("load: %w", err)
+		return nil, err //nolint:wrapcheck // ошибка ядра уже начинается с «config:» и называет переменные
 	}
 	return &cfg, nil
 }

@@ -141,10 +141,10 @@ func TestGeneratedServicesPassSharedCI(t *testing.T) {
 			// Правила платформы из .golangci.platform.yml действуют: пакет вне
 			// стандартной библиотеки в domain роняет lint.
 			assertLintRejects(t, dir, env, "internal/domain/forbidden.go",
-				"package domain\n\nimport _ \"github.com/a1exv1/go-platform-core/health\"\n", "depguard")
+				"package domain\n\nimport \"github.com/a1exv1/go-platform-core/lifecycle\"\n\nvar _ = lifecycle.NotifyContext\n", "depguard")
 			if slices.Contains(c.features, "postgres") {
 				assertLintRejects(t, dir, env, "internal/app/forbidden.go",
-					"package app\n\nimport _ \"github.com/a1exv1/go-platform-pg\"\n", "use case не знает о PostgreSQL")
+					"package app\n\nimport pg \"github.com/a1exv1/go-platform-pg\"\n\nvar _ = pg.New\n", "use case не знает о PostgreSQL")
 			}
 			if slices.Contains(c.features, "postgres") {
 				out := command(t, dir, []string{"PLATFORM_CI_TOOLS_DIR=" + tools}, ".bin/platform-ci", "tool", "run", "tern", "--", "version")
@@ -232,7 +232,7 @@ func TestGeneratedServiceRuns(t *testing.T) {
 		t.Fatalf("сервис без SERVICE_NAME запустился:\n%s", out)
 	}
 	first, _, _ := strings.Cut(string(out), "\n")
-	if !strings.Contains(first, "Service (env SERVICE_NAME): buildinfo: Name is required") {
+	if !strings.Contains(first, `err="config: Service (env SERVICE_NAME): buildinfo: Name is required"`) {
 		t.Fatalf("ошибка без SERVICE_NAME не объясняет причину:\n%s", out)
 	}
 

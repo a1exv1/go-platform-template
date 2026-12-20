@@ -26,3 +26,6 @@ files:
   - {path: buf.go, owner: service}
 parts:
   .go-arch-lint.platform.yml: parts/go-arch-lint.yml
+notes:
+  - "свои сервисы: .proto в api/proto, затем task --trusted-hosts github.com generate; обработчики регистрируйте в rpc.Register (internal/transport/rpc)"
+  - "удаляете последний .proto — удалите и buf.yaml, buf.gen.yaml, buf.go"

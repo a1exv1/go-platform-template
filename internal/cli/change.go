@@ -110,6 +110,7 @@ func (a *app) cmdAdd(ctx context.Context, args []string) error {
 		baseLabel: "шаблон " + a.version,
 		nextLabel: "шаблон " + a.version + " + " + strings.Join(added, ", "),
 		done:      "Добавлено: " + strings.Join(added, ", ") + ".",
+		notes:     added,
 	})
 }
 
@@ -342,6 +343,7 @@ type change struct {
 	baseLabel string
 	nextLabel string
 	done      string
+	notes     []string // возможности, чьи подсказки автору печатаются после записи
 }
 
 // change сливает две генерации с рабочей копией и записывает результат.
@@ -380,7 +382,20 @@ func (a *app) change(ctx context.Context, cf changeFlags, c change) error {
 		fmt.Fprintln(a.stdout, "После этого выполните: go mod download, task --trusted-hosts github.com generate, go mod tidy.")
 		return errReported
 	}
-	return a.postSteps(ctx, cf.dir, cf.offline)
+	if err := a.postSteps(ctx, cf.dir, cf.offline); err != nil {
+		return err
+	}
+	if len(c.notes) > 0 {
+		var feats []*feature.Feature
+		for _, f := range c.next.Features {
+			if slices.Contains(c.notes, f.Name) {
+				feats = append(feats, f)
+			}
+		}
+		fmt.Fprintln(a.stdout, "Что дописать:")
+		a.printNotes(feats)
+	}
+	return nil
 }
 
 // guard проверяет рабочую копию перед записью. С флагом --allow-dirty вне git

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/a1exv1/go-platform-core/lifecycle"
 
@@ -18,7 +19,10 @@ func Main() int {
 	ctx, stop := lifecycle.NotifyContext(context.Background())
 	defer stop()
 	if err := Run(ctx); err != nil {
-		slog.ErrorContext(ctx, "service stopped with error", slog.Any("err", err))
+		// Составная ошибка (несколько незаданных переменных) — запись на каждую строку.
+		for _, line := range strings.Split(err.Error(), "\n") {
+			slog.ErrorContext(ctx, "service stopped with error", slog.String("err", line))
+		}
 		return 1
 	}
 	return 0
@@ -28,7 +32,7 @@ func Main() int {
 func Run(ctx context.Context, opts ...Option) (err error) {
 	cfg, err := config.Load()
 	if err != nil {
-		return fmt.Errorf("config: %w", err)
+		return err //nolint:wrapcheck // ошибка уже начинается с «config:»
 	}
 	in := newInfra(opts...)
 	defer func() { err = errors.Join(err, in.close(ctx)) }()
