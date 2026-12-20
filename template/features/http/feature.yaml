@@ -1,0 +1,20 @@
+name: http
+summary: публичный HTTP-сервер go-platform-httpserver; маршруты регистрируются через in.HTTP.Handle
+after: [otel]
+modules:
+  - github.com/a1exv1/go-platform-httpserver v0.1.1
+add: addHTTP
+serve: serveHTTP
+provides:
+  - name: HTTP
+    type: "*HTTP"
+config:
+  - name: HTTP
+    type: httpserver.Config
+    import: {path: github.com/a1exv1/go-platform-httpserver, name: httpserver}
+    envPrefix: HTTP_
+files:
+  - {path: internal/bootstrap/feature_http.go, owner: merge}
+  - {path: internal/bootstrap/feature_http_test.go, owner: merge}
+  - {path: internal/transport/httpapi/ping.go, owner: service}
+  - {path: internal/transport/httpapi/ping_test.go, owner: service}

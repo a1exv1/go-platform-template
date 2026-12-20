@@ -1,0 +1,13 @@
+# Общие данные шаблона. Ядро генератора их смысла не знает: vars доступны
+# шаблонам как .Vars.<имя>, generated — файлы, которые зависят от набора возможностей.
+vars:
+  go: "1.26.0"
+  # Версия общего CI: ?ref= в Taskfile.yml, @ в workflows, # в renovate.json.
+  ci: v0.6.0 # renovate: datasource=github-tags depName=a1exv1/go-platform-ci
+generated:
+  - path: internal/bootstrap/features_gen.go
+    template: gen/bootstrap_features_gen.go.tmpl
+  - path: internal/config/features_gen.go
+    template: gen/config_features_gen.go.tmpl
+  - path: go.mod
+    template: gen/go.mod.tmpl

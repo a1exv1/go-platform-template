@@ -1,0 +1,2 @@
+tasks:
+  generate: {cmd: go generate ./...}

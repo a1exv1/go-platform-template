@@ -1,0 +1,13 @@
+linters:
+  settings:
+    depguard:
+      rules:
+        platform-app-postgres:
+          list-mode: lax
+          files:
+            - "**/internal/app/**"
+          deny:
+            - pkg: github.com/a1exv1/go-platform-pg
+              desc: use case не знает о PostgreSQL — только свои порты
+            - pkg: github.com/jackc/pgx
+              desc: use case не знает о PostgreSQL — только свои порты

@@ -1,0 +1,11 @@
+# Общий CI считает buf.yaml без единого .proto ошибкой конфигурации: удаляете
+# последний .proto — удалите и buf.yaml, buf.gen.yaml и buf.go.
+version: v2
+modules:
+  - path: api/proto
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - WIRE_JSON

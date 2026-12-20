@@ -1,0 +1,15 @@
+components:
+  # Корневой пакет держит директиву go:generate для buf.
+  root: {in: .}
+  gen: {in: internal/gen/**}
+vendors:
+  connect: {in: [connectrpc.com/connect/v2, connectrpc.com/connect/v2/**]}
+deps:
+  transport:
+    mayDependOn: [gen]
+    canUse: [connect]
+  # Сгенерированный код: обработчик внедряется в функцию Register…, и глубокий
+  # анализ считает это зависимостью gen от transport.
+  gen:
+    anyProjectDeps: true
+    anyVendorDeps: true

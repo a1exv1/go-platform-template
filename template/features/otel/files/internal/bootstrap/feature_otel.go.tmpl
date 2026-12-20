@@ -1,0 +1,23 @@
+package bootstrap
+
+import (
+	"context"
+	"fmt"
+
+	otelx "github.com/a1exv1/go-platform-otelx"
+
+	"<% .Module %>/internal/config"
+)
+
+// addOTel ставит глобальные провайдеры OpenTelemetry и отдаёт метрики на debug-сервере.
+func addOTel(ctx context.Context, cfg *config.Config, in *Infra) error {
+	tel, err := otelx.Setup(ctx, cfg.OTel, in.Info, otelx.WithLogger(in.Log))
+	if err != nil {
+		return fmt.Errorf("setup: %w", err)
+	}
+	// Телеметрия — не компонент приложения: сбрасывается и при ошибке сборки.
+	in.AtExit(tel.Shutdown)
+	in.Debug.Handle("GET /metrics", tel.MetricsHandler())
+	in.Telemetry = tel
+	return nil
+}

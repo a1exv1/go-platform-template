@@ -1,0 +1,12 @@
+// Command <% .Name %> — точка входа сервиса: сборка и запуск — в internal/bootstrap.
+package main
+
+import (
+	"os"
+
+	"<% .Module %>/internal/bootstrap"
+)
+
+func main() {
+	os.Exit(bootstrap.Main())
+}

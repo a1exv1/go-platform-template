@@ -1,0 +1,18 @@
+# Задачи разработки. Общие задачи (lint, test, vuln, tidy, image, …) приходят из go-platform-ci;
+# версия ?ref= совпадает с версией workflow CI. Задачи возможностей платформы — в
+# Taskfile.platform.yml (собирается go-platform, не редактируется). Свои задачи — ниже.
+# Список задач: task --list.
+version: "3"
+
+includes:
+  go:
+    taskfile: https://github.com/a1exv1/go-platform-ci.git//taskfiles/go.yml?ref=<% .Vars.ci %>
+    flatten: true
+  service:
+    taskfile: https://github.com/a1exv1/go-platform-ci.git//taskfiles/service.yml?ref=<% .Vars.ci %>
+    flatten: true
+  platform:
+    taskfile: Taskfile.platform.yml
+    flatten: true
+
+tasks: {}

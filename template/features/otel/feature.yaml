@@ -1,0 +1,17 @@
+name: otel
+summary: трассировка и метрики OpenTelemetry через go-platform-otelx, /metrics на debug-сервере
+modules:
+  - github.com/a1exv1/go-platform-otelx v0.3.0
+add: addOTel
+provides:
+  - name: Telemetry
+    type: "*otelx.Telemetry"
+    import: {path: github.com/a1exv1/go-platform-otelx, name: otelx}
+config:
+  - name: OTel
+    type: otelx.Config
+    import: {path: github.com/a1exv1/go-platform-otelx, name: otelx}
+files:
+  - {path: internal/bootstrap/feature_otel.go, owner: merge}
+parts:
+  .go-arch-lint.platform.yml: parts/go-arch-lint.yml

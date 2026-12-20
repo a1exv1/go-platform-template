@@ -1,0 +1,17 @@
+# CI сервиса: компоненты общего CI go-platform-ci. Все компоненты — одной версии,
+# она совпадает с ?ref= в include Taskfile.yml.
+
+# Обязательно: без workflow:rules при открытом MR каждый push создаёт два пайплайна — ветки и MR.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - when: always
+
+include:
+  - component: gitlab.com/a1exv1/go-platform-ci/go-service@<% .Vars.ci %>
+    inputs:
+      main-package: ./cmd/<% .Name %>
+  - component: gitlab.com/a1exv1/go-platform-ci/release@<% .Vars.ci %>
+  - component: gitlab.com/a1exv1/go-platform-ci/platform-upgrade@<% .Vars.ci %>

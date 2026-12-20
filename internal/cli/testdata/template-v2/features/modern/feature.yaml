@@ -1,0 +1,5 @@
+name: modern
+summary: бывшая legacy
+add: addModern
+files:
+  - {path: feature_modern.go, owner: merge}

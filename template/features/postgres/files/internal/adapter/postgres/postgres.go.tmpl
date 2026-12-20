@@ -1,0 +1,26 @@
+// Package postgres — адаптеры хранилища на PostgreSQL: реализации портов internal/app.
+package postgres
+
+import (
+	"context"
+	"fmt"
+
+	pg "github.com/a1exv1/go-platform-pg"
+)
+
+// Examples — пример адаптера; замените своими.
+type Examples struct{ db *pg.DB }
+
+// NewExamples создаёт адаптер.
+func NewExamples(db *pg.DB) *Examples { return &Examples{db: db} }
+
+// Create добавляет запись и возвращает её идентификатор. Внутри транзакции
+// use case (порт Do) запрос идёт в ней: исполнитель берётся из контекста.
+func (e *Examples) Create(ctx context.Context) (int64, error) {
+	var id int64
+	err := e.db.Executor(ctx).QueryRow(ctx, "insert into examples default values returning id").Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("postgres: create example: %w", err)
+	}
+	return id, nil
+}
