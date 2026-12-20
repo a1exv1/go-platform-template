@@ -25,7 +25,8 @@ fi
 MODULE=github.com/a1exv1/go-platform-template
 SERVICE=github.com/example/orders
 FULL=otel,http,connect,postgres
-FIXTURE=v0.1.1
+# Версия-фикстура заведомо выше любой настоящей: сценарий не должен ломаться при выпуске.
+FIXTURE=v0.999.0
 
 step() { printf '\n== %s\n' "$*"; }
 fail() { printf 'e2e: %s\n' "$*" >&2; exit 1; }
