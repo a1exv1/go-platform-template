@@ -1,0 +1,16 @@
+module <% .Module %>
+
+go <% .Vars.go %>
+<% if .Modules %>
+require (
+<%- range .Modules %>
+	<% .Path %> <% .Version %>
+<%- end %>
+)
+<% end %><% if .Tools %>
+tool (
+<%- range .Tools %>
+	<% . %>
+<%- end %>
+)
+<% end %>

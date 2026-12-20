@@ -1,0 +1,19 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>a1exv1/go-platform-ci//renovate/library#v0.6.0"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Нижние границы модулей в описаниях возможностей шаблона",
+      "managerFilePatterns": ["/^template/features/[^/]+/feature\\.yaml$/"],
+      "matchStrings": ["\\n  - (?<depName>[^\\s]+) (?<currentValue>v\\d[^\\s]*)"],
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "description": "Версии в общих данных шаблона (закрепление общего CI)",
+      "managerFilePatterns": ["/^template/template\\.yaml$/"],
+      "matchStrings": ["(?<currentValue>v\\d[^\\s]*) # renovate: datasource=(?<datasource>[^\\s]+) depName=(?<depName>[^\\s]+)"]
+    }
+  ]
+}

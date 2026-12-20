@@ -1,0 +1,33 @@
+# Правила слоёв: domain и app не знают о технологиях, transport не знает об adapter.
+# Свои компоненты и правила — в .go-arch-lint.local.yml.
+version: 3
+workdir: .
+allow:
+  depOnAnyVendor: false
+excludeFiles:
+  - "^.*_test\\.go$"
+components:
+  main: {in: cmd/*}
+  bootstrap: {in: internal/bootstrap}
+  config: {in: internal/config}
+  domain: {in: internal/domain/**}
+  app: {in: internal/app/**}
+  adapter: {in: internal/adapter/**}
+  transport: {in: internal/transport/**}
+vendors:
+  platform-core: {in: github.com/a1exv1/go-platform-core/**}
+  platform-httpserver: {in: github.com/a1exv1/go-platform-httpserver}
+deps:
+  main:
+    mayDependOn: [bootstrap]
+  bootstrap:
+    anyProjectDeps: true
+    anyVendorDeps: true
+  config:
+    canUse: [platform-core, platform-httpserver]
+  app:
+    mayDependOn: [domain]
+  adapter:
+    mayDependOn: [app, domain]
+  transport:
+    mayDependOn: [app, domain]

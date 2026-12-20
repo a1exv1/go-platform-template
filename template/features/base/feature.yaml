@@ -1,0 +1,56 @@
+name: base
+summary: lifecycle, конфигурация из окружения, логгер, пробы, debug-сервер, слои, CI
+modules:
+  - github.com/a1exv1/go-platform-core v0.5.0
+  - github.com/a1exv1/go-platform-httpserver v0.1.1
+add: addBase
+provides:
+  - name: Info
+    type: buildinfo.Info
+    import: {path: github.com/a1exv1/go-platform-core/buildinfo, name: buildinfo}
+  - name: Log
+    type: "*slog.Logger"
+    import: {path: log/slog, name: slog}
+  - name: Health
+    type: "*health.Health"
+    import: {path: github.com/a1exv1/go-platform-core/health, name: health}
+  - name: Debug
+    type: "*httpserver.Server"
+    import: {path: github.com/a1exv1/go-platform-httpserver, name: httpserver}
+config:
+  - name: Service
+    type: buildinfo.Config
+    import: {path: github.com/a1exv1/go-platform-core/buildinfo, name: buildinfo}
+  - name: Log
+    type: logx.Config
+    import: {path: github.com/a1exv1/go-platform-core/logx, name: logx}
+  - name: Debug
+    type: httpserver.Config
+    import: {path: github.com/a1exv1/go-platform-httpserver, name: httpserver}
+    envPrefix: DEBUG_
+files:
+  - {path: cmd/__name__/main.go, owner: service}
+  - {path: internal/config/config.go, owner: service}
+  - {path: internal/bootstrap/bootstrap.go, owner: service}
+  - {path: internal/bootstrap/infra.go, owner: platform}
+  - {path: internal/bootstrap/infra_test.go, owner: platform}
+  - {path: internal/bootstrap/feature_base.go, owner: merge}
+  - {path: internal/domain/doc.go, owner: service}
+  - {path: internal/app/doc.go, owner: service}
+  - {path: internal/adapter/doc.go, owner: service}
+  - {path: internal/transport/doc.go, owner: service}
+  - {path: Taskfile.yml, owner: merge}
+  - {path: renovate.json, owner: merge}
+  - {path: .gitignore, owner: merge}
+  - {path: .golangci.local.yml, owner: service}
+  - {path: README.md, owner: service}
+  - {path: CHANGELOG.md, owner: service}
+  - {path: CLAUDE.md, owner: service}
+  - {path: .github/workflows/ci.yml, owner: merge, ci: github}
+  - {path: .github/workflows/release.yml, owner: merge, ci: github}
+  - {path: .github/workflows/platform-upgrade.yml, owner: merge, ci: github}
+  - {path: .gitlab-ci.yml, owner: merge, ci: gitlab}
+parts:
+  Taskfile.platform.yml: parts/Taskfile.yml
+  .go-arch-lint.platform.yml: parts/go-arch-lint.yml
+  .golangci.platform.yml: parts/golangci.yml

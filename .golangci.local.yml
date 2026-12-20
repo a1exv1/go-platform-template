@@ -1,0 +1,19 @@
+# Локальная часть конфига golangci-lint: task lint-config дописывает её к эталону, встроенному
+# в platform-ci, и собирает .golangci.yml (не коммитится).
+# Генератор зависит только от стандартной библиотеки и разборщика YAML; имена правил — с префиксом local-.
+linters:
+  settings:
+    depguard:
+      rules:
+        local-generator:
+          list-mode: strict
+          files:
+            - "$all"
+          allow:
+            - $gostd
+            - go.yaml.in/yaml/v4
+            - github.com/a1exv1/go-platform-template
+    wrapcheck:
+      # Ошибки пакетов ядра уже называют файл и действие; повторная обёртка в командах — шум.
+      ignore-package-globs:
+        - github.com/a1exv1/go-platform-template/internal/*

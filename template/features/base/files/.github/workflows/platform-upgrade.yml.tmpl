@@ -1,0 +1,17 @@
+name: platform-upgrade
+
+# Раз в неделю сверяет версию шаблона в .platform.yaml с последним выпуском шаблона.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  upgrade:
+    name: upgrade
+    uses: a1exv1/go-platform-ci/.github/workflows/platform-upgrade.yml@<% .Vars.ci %>
+    permissions:
+      contents: read

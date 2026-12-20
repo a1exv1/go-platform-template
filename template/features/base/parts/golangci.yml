@@ -1,0 +1,13 @@
+# Правила линтера от возможностей платформы. Свои правила — в .golangci.local.yml.
+linters:
+  settings:
+    depguard:
+      rules:
+        platform-domain:
+          list-mode: strict
+          files:
+            - "**/internal/domain/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - <% .Module %>/internal/domain
