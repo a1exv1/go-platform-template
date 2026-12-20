@@ -1,0 +1,29 @@
+name: postgres
+summary: PostgreSQL через go-platform-pg, миграции tern, тестовая база pgtest
+after: [otel]
+modules:
+  - github.com/a1exv1/go-platform-core v0.5.0
+  - github.com/a1exv1/go-platform-pg v0.1.1
+  - github.com/jackc/pgx/v5 v5.13.0
+  - github.com/jackc/tern/v2 v2.4.3
+add: addPostgres
+provides:
+  - name: DB
+    type: "*pg.DB"
+    import: {path: github.com/a1exv1/go-platform-pg, name: pg}
+config:
+  - name: Postgres
+    type: pg.Config
+    import: {path: github.com/a1exv1/go-platform-pg, name: pg}
+    envPrefix: PG_
+files:
+  - {path: internal/bootstrap/feature_postgres.go, owner: merge}
+  - {path: migrations/migrations.go, owner: merge}
+  - {path: migrations/001_init.sql, owner: service}
+  - {path: internal/adapter/postgres/postgres.go, owner: service}
+  - {path: internal/adapter/postgres/postgres_integration_test.go, owner: service}
+parts:
+  Taskfile.platform.yml: parts/Taskfile.yml
+  .go-arch-lint.platform.yml: parts/go-arch-lint.yml
+  .golangci.platform.yml: parts/golangci.yml
+  .platform-tools.platform.yaml: parts/platform-tools.yaml

@@ -1,0 +1,28 @@
+name: connect
+summary: Connect, gRPC и gRPC-Web через go-platform-connect; генерация из proto (buf), grpc.health.v1
+requires: [http]
+after: [otel]
+modules:
+  - connectrpc.com/connect/v2 v2.2.0
+  - github.com/a1exv1/go-platform-connect v0.1.0
+  - github.com/a1exv1/go-platform-httpserver v0.1.1
+  - google.golang.org/protobuf v1.36.12
+tools:
+  - connectrpc.com/connect/v2/cmd/protoc-gen-connect-go
+  - google.golang.org/protobuf/cmd/protoc-gen-go
+add: addConnect
+serve: serveConnect
+provides:
+  - name: Connect
+    type: "*connect.Server"
+    import: {path: connectrpc.com/connect/v2, name: connect}
+files:
+  - {path: internal/bootstrap/feature_connect.go, owner: merge}
+  - {path: internal/transport/rpc/ping.go, owner: service}
+  - {path: internal/transport/rpc/ping_test.go, owner: service}
+  - {path: api/proto/ping/v1/ping.proto, owner: service}
+  - {path: buf.yaml, owner: merge}
+  - {path: buf.gen.yaml, owner: merge}
+  - {path: buf.go, owner: service}
+parts:
+  .go-arch-lint.platform.yml: parts/go-arch-lint.yml

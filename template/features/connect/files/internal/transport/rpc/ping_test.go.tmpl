@@ -1,0 +1,18 @@
+package rpc_test
+
+import (
+	"testing"
+
+	pingv1 "<% .Module %>/internal/gen/ping/v1"
+	"<% .Module %>/internal/transport/rpc"
+)
+
+func TestPing(t *testing.T) {
+	resp, err := (&rpc.PingService{}).Ping(t.Context(), &pingv1.PingRequest{Message: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := resp.GetMessage(); got != "hi" {
+		t.Fatalf("message = %q, want %q", got, "hi")
+	}
+}

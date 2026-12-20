@@ -1,0 +1,4 @@
+vars: {go: "1.26.0", ci: v0.6.0}
+generated:
+  - {path: features_gen.go, template: gen/features_gen.go.tmpl}
+  - {path: go.mod, template: gen/go.mod.tmpl}

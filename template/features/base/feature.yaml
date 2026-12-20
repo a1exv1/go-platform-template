@@ -42,6 +42,7 @@ files:
   - {path: Taskfile.yml, owner: merge}
   - {path: renovate.json, owner: merge}
   - {path: .gitignore, owner: merge}
+  - {path: .env.example, owner: service}
   - {path: .golangci.local.yml, owner: service}
   - {path: README.md, owner: service}
   - {path: CHANGELOG.md, owner: service}

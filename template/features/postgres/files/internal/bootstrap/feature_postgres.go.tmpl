@@ -1,0 +1,24 @@
+package bootstrap
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/a1exv1/go-platform-core/health"
+	pg "github.com/a1exv1/go-platform-pg"
+
+	"<% .Module %>/internal/config"
+)
+
+// addPostgres создаёт пул PostgreSQL; соединение проверяется при запуске.
+func addPostgres(_ context.Context, cfg *config.Config, in *Infra) error {
+	db, err := pg.New(cfg.Postgres, pg.WithLogger(in.Log))
+	if err != nil {
+		return fmt.Errorf("pool: %w", err)
+	}
+	// Общая внешняя зависимость — Optional: её сбой не выводит из балансировки все поды.
+	in.Health.AddReadiness(db, health.Optional())
+	in.Add("postgres", db)
+	in.DB = db
+	return nil
+}

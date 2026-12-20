@@ -6,10 +6,10 @@
 
 ```sh
 task --list        # все задачи
-go run ./cmd/<% .Name %>
+SERVICE_NAME=<% .Name %> go run ./cmd/<% .Name %>
 ```
 
-Сервис настраивается переменными окружения. Debug-сервер (пробы `/livez`, `/readyz`, `/startupz`, pprof) слушает адрес `DEBUG_ADDR`.
+Сервис настраивается переменными окружения; имя сервиса `SERVICE_NAME` обязательно. Пример набора для локального запуска — `.env.example`. Debug-сервер (пробы `/livez`, `/readyz`, `/startupz`, pprof) слушает адрес `DEBUG_ADDR`.
 
 ## Раскладка
 

@@ -1,0 +1,11 @@
+tasks:
+  migrate:
+    desc: "Применить миграции (tern); соединение — переменные PG* или флаги: task migrate -- --conn-string <url>"
+    deps: [ci-install]
+    cmds:
+      - .bin/platform-ci tool run tern -- migrate --migrations migrations {{.CLI_ARGS}}
+  migrate-new:
+    desc: "Новая миграция: task migrate-new -- <имя>"
+    deps: [ci-install]
+    cmds:
+      - .bin/platform-ci tool run tern -- new --migrations migrations {{.CLI_ARGS}}

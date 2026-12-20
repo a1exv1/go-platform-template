@@ -1,0 +1,9 @@
+module <% .Module %>
+
+go <% .Vars.go %>
+
+require (
+<%- range .Modules %>
+	<% .Path %> <% .Version %>
+<%- end %>
+)

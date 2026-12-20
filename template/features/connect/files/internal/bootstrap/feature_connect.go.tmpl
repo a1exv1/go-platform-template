@@ -1,0 +1,27 @@
+package bootstrap
+
+import (
+	"context"
+
+	connectx "github.com/a1exv1/go-platform-connect"
+	httpserver "github.com/a1exv1/go-platform-httpserver"
+
+	"<% .Module %>/internal/config"
+	"<% .Module %>/internal/transport/rpc"
+)
+
+// addConnect создаёт сервер Connect и регистрирует обработчики сервиса.
+func addConnect(_ context.Context, _ *config.Config, in *Infra) error {
+	// Заголовки протоколов в CORS — при непустом HTTP_CORS_ALLOWED_ORIGINS.
+	in.HTTP.Use(httpserver.WithCORSHeaders(connectx.CORSAllowedHeaders(), connectx.CORSExposedHeaders()))
+	in.Connect = connectx.NewServer(connectx.WithLogger(in.Log))
+	rpc.Register(in.Connect)
+	return nil
+}
+
+// serveConnect монтирует зарегистрированные сервисы на публичный сервер.
+func serveConnect(_ context.Context, _ *config.Config, in *Infra) error {
+	connectx.RegisterHealth(in.Connect, in.Health)
+	connectx.Mount(in.HTTP.Server(), in.Connect) // после всех регистраций
+	return nil
+}

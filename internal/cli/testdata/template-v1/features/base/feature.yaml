@@ -1,0 +1,11 @@
+name: base
+summary: база фикстуры
+modules: [example.com/core v1.0.0]
+add: addBase
+files:
+  - {path: cmd/__name__/main.go, owner: service}
+  - {path: feature_base.go, owner: merge}
+  - {path: infra.go, owner: platform}
+  - {path: old.go, owner: merge}
+  - {path: Taskfile.yml, owner: merge}
+parts: {Taskfile.platform.yml: parts/tasks.yml}

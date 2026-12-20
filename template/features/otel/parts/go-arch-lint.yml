@@ -1,0 +1,5 @@
+vendors:
+  platform-otelx: {in: github.com/a1exv1/go-platform-otelx}
+deps:
+  config:
+    canUse: [platform-otelx]

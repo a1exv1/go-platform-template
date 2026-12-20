@@ -1,0 +1,9 @@
+-- Первая миграция: замените своей схемой.
+create table examples (
+    id bigint generated always as identity primary key,
+    created_at timestamptz not null default now()
+);
+
+---- create above / drop below ----
+
+drop table examples;

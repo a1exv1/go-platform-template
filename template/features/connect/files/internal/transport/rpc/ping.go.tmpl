@@ -1,0 +1,24 @@
+// Package rpc — входящие обработчики Connect (Connect, gRPC, gRPC-Web).
+package rpc
+
+import (
+	"context"
+
+	"connectrpc.com/connect/v2"
+
+	pingv1 "<% .Module %>/internal/gen/ping/v1"
+	"<% .Module %>/internal/gen/ping/v1/pingv1connect"
+)
+
+// Register регистрирует обработчики сервиса на сервере Connect.
+func Register(cs *connect.Server) {
+	pingv1connect.RegisterPingServiceHandler(cs, &PingService{})
+}
+
+// PingService — пример обработчика; замените своими сервисами.
+type PingService struct{}
+
+// Ping отвечает тем же сообщением.
+func (*PingService) Ping(_ context.Context, req *pingv1.PingRequest) (*pingv1.PingResponse, error) {
+	return &pingv1.PingResponse{Message: req.GetMessage()}, nil
+}

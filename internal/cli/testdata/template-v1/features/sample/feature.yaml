@@ -1,0 +1,8 @@
+name: sample
+summary: возможность-фикстура, которой нет в настоящем шаблоне
+modules: [example.com/sample v0.1.0]
+add: addSample
+files:
+  - {path: feature_sample.go, owner: merge}
+  - {path: sample_gen.go, owner: platform}
+parts: {Taskfile.platform.yml: parts/tasks.yml}

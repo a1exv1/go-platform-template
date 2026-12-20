@@ -155,7 +155,7 @@ func Render(fsys fs.FS, version string, spec Spec) (*Result, error) {
 		return nil, err
 	}
 
-	res.Modules, res.Tools, err = bounds(feats)
+	res.Modules, res.Tools, err = Bounds(feats, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -251,11 +251,16 @@ func assemble(fsys fs.FS, feats []*feature.Feature, data fileData, t *tree.Tree)
 	return nil
 }
 
-// bounds сводит модули возможностей: по пути, с наибольшей из версий.
-func bounds(feats []*feature.Feature) ([]feature.Module, []string, error) {
+// Bounds сводит модули и инструменты возможностей: по пути, с наибольшей из
+// версий. Возможности из skip пропускаются: у отсоединённой возможности
+// версии не поднимаются.
+func Bounds(feats []*feature.Feature, skip map[string]bool) ([]feature.Module, []string, error) {
 	versions := map[string]string{}
 	tools := map[string]bool{}
 	for _, f := range feats {
+		if skip[f.Name] {
+			continue
+		}
 		for _, m := range f.Modules {
 			if old, ok := versions[m.Path]; ok {
 				v, err := semver.Max(old, m.Version)

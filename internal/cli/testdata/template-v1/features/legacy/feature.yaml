@@ -1,0 +1,5 @@
+name: legacy
+summary: будет переименована
+add: addLegacy
+files:
+  - {path: feature_legacy.go, owner: merge}

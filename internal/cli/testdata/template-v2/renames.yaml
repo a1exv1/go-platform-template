@@ -1,0 +1,2 @@
+renames:
+  - {from: legacy, to: modern, since: v0.2.0}

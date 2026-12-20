@@ -183,7 +183,14 @@ func TestRenderErrors(t *testing.T) {
 // combos — сочетания возможностей настоящего шаблона, которые проверяет CI.
 func combos(t *testing.T) [][]string {
 	t.Helper()
-	return [][]string{nil}
+	return [][]string{
+		nil,
+		{"otel"},
+		{"http"},
+		{"http", "connect"},
+		{"postgres"},
+		{"otel", "http", "connect", "postgres"},
+	}
 }
 
 func TestRealTemplateDeterministic(t *testing.T) {
@@ -235,5 +242,47 @@ func TestRealTemplateOutputClean(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Независимость текста: файлы возможности побайтно одинаковы в генерации
+// «только она и то, что она требует» и в полном наборе.
+func TestRealTemplateFeatureTextIndependent(t *testing.T) {
+	full, err := render.Render(templatedata.FS, version, spec("otel", "http", "connect", "postgres"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range combos(t) {
+		res, err := render.Render(templatedata.FS, version, spec(c...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range res.Tree.Paths() {
+			f, _ := res.Tree.Get(p)
+			if f.Feature == "" {
+				continue // собираемые и сгенерированные файлы зависят от набора по определению
+			}
+			g, ok := full.Tree.Get(p)
+			if !ok || !bytes.Equal(f.Data, g.Data) {
+				t.Errorf("%v: файл %s возможности %s отличается от полного набора", c, p, f.Feature)
+			}
+		}
+	}
+}
+
+// В go.mod сервиса без возможности нет её модулей.
+func TestRealTemplateGoModHasOnlySelected(t *testing.T) {
+	res, err := render.Render(templatedata.FS, version, spec("http"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := res.Tree.Get(render.GoMod)
+	for _, foreign := range []string{"otelx", "go-platform-pg", "go-platform-connect", "pgx", "tern", "protobuf"} {
+		if strings.Contains(string(f.Data), foreign) {
+			t.Errorf("в go.mod сервиса с http есть %s:\n%s", foreign, f.Data)
+		}
+	}
+	if strings.Contains(string(f.Data), "tool") {
+		t.Errorf("директива tool без возможности connect:\n%s", f.Data)
 	}
 }

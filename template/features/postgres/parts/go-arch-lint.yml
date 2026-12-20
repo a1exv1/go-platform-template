@@ -1,0 +1,13 @@
+components:
+  migrations: {in: migrations}
+vendors:
+  platform-pg: {in: github.com/a1exv1/go-platform-pg}
+  pgx: {in: [github.com/jackc/pgx/v5, github.com/jackc/pgx/v5/**]}
+  tern: {in: github.com/jackc/tern/v2/**}
+deps:
+  config:
+    canUse: [platform-pg]
+  adapter:
+    canUse: [platform-pg, pgx]
+  migrations:
+    canUse: [pgx, tern]
