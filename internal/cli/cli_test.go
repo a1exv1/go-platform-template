@@ -445,7 +445,7 @@ func TestAddKeepsAuthorEdits(t *testing.T) {
 	dir := newOffline(t, tl, "http")
 	edit(t, dir, "internal/bootstrap/bootstrap.go", "return nil\n}", "in.HTTP.Handle(\"GET /orders\", nil)\n\treturn nil\n}")
 	edit(t, dir, "Taskfile.yml", "tasks: {}", "tasks:\n  mine:\n    cmds: [echo mine]")
-	edit(t, dir, "Taskfile.yml", "?ref=v0.7.0", "?ref=v0.9.0")
+	edit(t, dir, "Taskfile.yml", "?ref=v0.8.0", "?ref=v0.9.0")
 	writeFile(t, dir, "internal/app/orders.go", "package app\n")
 	gitInit(t, dir)
 

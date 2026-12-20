@@ -1,5 +1,5 @@
 # Пишет go-platform. Руками не редактируется.
-template: v0.1.0
+template: v0.1.1
 module: github.com/a1exv1/go-platform-template/tests/service-http
 name: service-http
 ci: github

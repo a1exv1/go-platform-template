@@ -9,7 +9,7 @@
 Нужны Go 1.26+, git и [Task](https://taskfile.dev) 3.55+.
 
 ```sh
-go run github.com/a1exv1/go-platform-template/cmd/go-platform@v0.1.0 new ./orders \
+go run github.com/a1exv1/go-platform-template/cmd/go-platform@v0.1.1 new ./orders \
   --module github.com/acme/orders --with http
 cd orders
 git add -A && git commit -m "chore: create service from go-platform template"
@@ -69,7 +69,7 @@ SERVICE_NAME=orders go run ./cmd/orders
 
 ```yaml
 # Пишет go-platform. Руками не редактируется.
-template: v0.1.0
+template: v0.1.1
 module: github.com/acme/orders
 name: orders
 ci: github
