@@ -1,6 +1,13 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>a1exv1/go-platform-ci//renovate/library#v0.7.0"],
+  "packageRules": [
+    {
+      "description": "tests/service-http — сгенерированный сервис: обязан совпадать с генератором, его пересоздаёт task fixture",
+      "matchFileNames": ["tests/service-http/**"],
+      "enabled": false
+    }
+  ],
   "customManagers": [
     {
       "customType": "regex",
