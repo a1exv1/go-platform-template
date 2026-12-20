@@ -40,7 +40,7 @@ docs/
 - [2026-12-20 — шаблон сервиса и генератор](superpowers/specs/2026-12-20-template-generator-design.md) — утверждён
 
 ### Планы
-- [2026-12-21 — генератор `go-platform` и шаблон сервиса](superpowers/plans/2026-12-21-template-generator.md) — в работе
+- [2026-12-21 — генератор `go-platform` и шаблон сервиса](superpowers/plans/2026-12-21-template-generator.md) — выполнен, выпуск `v0.1.0`
 
 ### Решения (ADR)
 - [0001 — API только proto-first, без REST-транскодирования](adr/0001-api-proto-first.md)
