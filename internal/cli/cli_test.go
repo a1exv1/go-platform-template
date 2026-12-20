@@ -139,7 +139,7 @@ func svcDir(t *testing.T) string {
 func newOffline(t *testing.T, tl *tool, features ...string) string {
 	t.Helper()
 	dir := svcDir(t)
-	args := []string{"new", dir, "--module", "github.com/example/orders", "--offline"}
+	args := []string{"new", dir, "--module", "github.com/example/orders", "--offline", "--no-git"}
 	if len(features) > 0 {
 		args = append(args, "--with", strings.Join(features, ","))
 	}
@@ -445,7 +445,7 @@ func TestAddKeepsAuthorEdits(t *testing.T) {
 	dir := newOffline(t, tl, "http")
 	edit(t, dir, "internal/bootstrap/bootstrap.go", "return nil\n}", "in.HTTP.Handle(\"GET /orders\", nil)\n\treturn nil\n}")
 	edit(t, dir, "Taskfile.yml", "tasks: {}", "tasks:\n  mine:\n    cmds: [echo mine]")
-	edit(t, dir, "Taskfile.yml", "?ref=v0.6.0", "?ref=v0.9.0")
+	edit(t, dir, "Taskfile.yml", "?ref=v0.7.0", "?ref=v0.9.0")
 	writeFile(t, dir, "internal/app/orders.go", "package app\n")
 	gitInit(t, dir)
 
@@ -895,5 +895,118 @@ func TestRenderOwnersFormat(t *testing.T) {
 `
 	if got := readFile(t, dir, "owners.json"); got != want {
 		t.Fatalf("формат файла владельцев изменился:\n%s", got)
+	}
+}
+
+// tests/service-http — сервис без connect, который CI репозитория прогоняет
+// через go-service.yml общего CI. Он обязан совпадать с тем, что создаёт
+// генератор; пересоздать — task fixture.
+func TestServiceFixtureIsCurrent(t *testing.T) {
+	const dir = "../../tests/service-http"
+	res, err := render.Render(templatedata.FS, version.Version, render.Spec{
+		Module: version.Module + "/tests/service-http", Name: "service-http", CI: "github", Features: []string{"http"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{}
+	for _, p := range res.Tree.Paths() {
+		f, _ := res.Tree.Get(p)
+		want[p] = string(f.Data)
+	}
+	got := snapshot(t, dir)
+	// go.mod и go.sum дополняет go mod tidy.
+	delete(want, render.GoMod)
+	// Лишние файлы ищутся среди отслеживаемых: .bin и отчёты задач git игнорирует.
+	cmd := exec.Command("git", "ls-files", "--", ".")
+	cmd.Dir = dir
+	if out, err := cmd.Output(); err == nil {
+		for _, p := range strings.Fields(string(out)) {
+			if _, ok := want[p]; !ok && p != render.GoMod && p != "go.sum" {
+				t.Errorf("лишний файл %s; выполните task fixture", p)
+			}
+		}
+	}
+	for p, data := range want {
+		if got[p] != data {
+			t.Errorf("%s расходится с генератором; выполните task fixture", p)
+		}
+	}
+}
+
+// --with можно повторять и перечислять через запятую; дубль и неизвестная
+// возможность — ошибка до записи.
+func TestNewWithRepeated(t *testing.T) {
+	tl := realTool(t)
+	dir := svcDir(t)
+	tl.ok("new", dir, "--module", "github.com/example/orders", "--offline", "--no-git", "--with", "http", "--with", "postgres,otel")
+	st, err := stamp.Parse([]byte(readFile(t, dir, stamp.File)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := st.Names(); !slices.Equal(got, []string{"otel", "http", "postgres"}) {
+		t.Fatalf("возможности: %v", got)
+	}
+	for _, c := range []struct {
+		with []string
+		word string
+	}{
+		{[]string{"--with", "http", "--with", "http"}, "дважды"},
+		{[]string{"--with", "http,kafka"}, "kafka"},
+	} {
+		bad := svcDir(t)
+		tl.fails(exitFail, []string{c.word}, append([]string{"new", bad, "--module", "github.com/example/orders", "--offline"}, c.with...)...)
+		if _, err := os.Stat(bad); err == nil {
+			t.Fatalf("%v: каталог создан", c.with)
+		}
+	}
+}
+
+// new создаёт репозиторий (ветка main, без коммита) и говорит, что делать
+// дальше; --offline не оставляет следов задач.
+func TestNewInitsGitAndPrintsNextSteps(t *testing.T) {
+	tl := realTool(t)
+	dir := svcDir(t)
+	out := tl.ok("new", dir, "--module", "github.com/example/orders", "--offline", "--with", "http,postgres")
+	for _, w := range []string{
+		"Создан репозиторий git", "Дальше:", ".env.example", "git add -A && git commit",
+		"task --trusted-hosts github.com lint test", "SERVICE_NAME=orders go run ./cmd/orders", "add <имя>",
+		"http: маршруты регистрируйте в wire", "postgres: задайте PG_HOST",
+	} {
+		if !strings.Contains(out, w) {
+			t.Errorf("в выводе нет %q:\n%s", w, out)
+		}
+	}
+	cmd := exec.Command("git", "symbolic-ref", "--short", "HEAD")
+	cmd.Dir = dir
+	if head, err := cmd.Output(); err != nil || strings.TrimSpace(string(head)) != "main" {
+		t.Fatalf("ветка: %q, %v", head, err)
+	}
+	cmd = exec.Command("git", "rev-parse", "--verify", "-q", "HEAD")
+	cmd.Dir = dir
+	if err := cmd.Run(); err == nil {
+		t.Fatal("new сделал коммит")
+	}
+	for _, p := range []string{".bin", ".task", ".ci-out"} {
+		if _, err := os.Stat(filepath.Join(dir, p)); err == nil {
+			t.Errorf("new --offline создал %s", p)
+		}
+	}
+	// Первый коммит — и add работает без флагов.
+	gitInit(t, dir)
+	tl.strict = true
+	if out := tl.ok("add", "connect", "--dir", dir, "--offline"); !strings.Contains(out, "Что дописать:") || !strings.Contains(out, "connect: свои сервисы") {
+		t.Fatalf("add не подсказал, что дописать:\n%s", out)
+	}
+
+	// Внутри чужого репозитория свой не создаётся; --no-git — тоже.
+	inner := filepath.Join(dir, "nested", "svc")
+	if out := tl.ok("new", inner, "--module", "github.com/example/svc", "--offline"); strings.Contains(out, "Создан репозиторий") {
+		t.Fatalf("репозиторий создан внутри репозитория:\n%s", out)
+	}
+	plain := svcDir(t)
+	tl.ok("new", plain, "--module", "github.com/example/orders", "--offline", "--no-git")
+	if _, err := os.Stat(filepath.Join(plain, ".git")); err == nil {
+		t.Fatal("--no-git создал репозиторий")
 	}
 }

@@ -1,0 +1,26 @@
+name: release
+
+# Выпуск версии по кнопке (Actions → release → Run workflow на ветке main).
+# Порядок: раздел «## [X.Y.Z] - <дата UTC>» и ссылки внизу CHANGELOG.md попадают в main через PR,
+# CI на этом коммите зелёный, затем запуск. Тег и GitHub Release создаёт только этот workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Версия vX.Y.Z
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  release:
+    name: release
+    uses: a1exv1/go-platform-ci/.github/workflows/release.yml@v0.7.0
+    permissions:
+      contents: write # тег и Release (получает только задача publish)
+      actions: write # результат CI на коммите; запуск ci.yml на теге (только задача publish)
+    with:
+      version: ${{ inputs.version }}
+      dispatch-workflow: ci.yml # CI на теге публикует образ vX.Y.Z

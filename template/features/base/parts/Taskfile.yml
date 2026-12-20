@@ -1,9 +1,4 @@
 # Задачи возможностей платформы. Свои задачи — в Taskfile.yml.
+# Задача generate (go generate с инструментами манифеста platform-ci) — общая, из go.yml.
 version: "3"
-tasks:
-  generate:
-    desc: Кодогенерация (go generate); инструменты манифеста platform-ci доступны по имени
-    deps: [ci-install]
-    cmds:
-      - .bin/platform-ci tool shims --out .bin/tool-shims >/dev/null
-      - PATH="$PWD/.bin/tool-shims:$PATH" go generate ./...
+tasks: {}

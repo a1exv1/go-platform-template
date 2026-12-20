@@ -15,3 +15,5 @@ files:
   - {path: internal/bootstrap/feature_otel.go, owner: merge}
 parts:
   .go-arch-lint.platform.yml: parts/go-arch-lint.yml
+notes:
+  - "экспорт задают стандартные переменные OpenTelemetry (OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_TRACES_EXPORTER, OTEL_METRICS_EXPORTER); метрики Prometheus — /metrics на debug-сервере"

@@ -27,7 +27,7 @@ const (
 const usage = `go-platform — генератор сервисов платформы go-platform.
 
 Команды:
-  new <каталог> --module <путь> [--name <имя>] [--with a,b] [--ci github|gitlab] [--offline]
+  new <каталог> --module <путь> [--name <имя>] [--with a,b]… [--ci github|gitlab] [--offline] [--no-git]
         создать сервис
   add <возможность>… [--with-requires] [--offline] [--allow-dirty]
         добавить возможности в сервис

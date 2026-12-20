@@ -24,22 +24,45 @@ concurrency:
 jobs:
   library:
     name: library
-    uses: a1exv1/go-platform-ci/.github/workflows/go-library.yml@v0.6.0
+    uses: a1exv1/go-platform-ci/.github/workflows/go-library.yml@v0.7.0
     permissions:
       contents: read
       security-events: write # SARIF golangci-lint в code scanning
+    with:
+      # Интеграционные тесты генерируют шесть сервисов и прогоняют каждый через задачи общего CI.
+      integration-timeout-minutes: 45
+
+  # Сгенерированный сервис без connect (tests/service-http, сверяется с генератором тестом)
+  # проходит весь go-service.yml: proto пропускается, правила слоёв собирает arch-config,
+  # образ только собирается.
+  service:
+    name: service
+    uses: a1exv1/go-platform-ci/.github/workflows/go-service.yml@v0.7.0
+    permissions:
+      contents: read
+      security-events: write
+      packages: write
+    with:
+      working-directory: tests/service-http
+      publish: false
+      artifact-prefix: service-
 
   # Единственная обязательная проверка для защиты main: падает, если задача выше упала
   # или отменена. skipped допустим: по расписанию выполняется только vuln.
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [library]
+    needs: [library, service]
     runs-on: ubuntu-slim
     permissions: {}
     steps:
       - name: check results
         env:
-          LIBRARY: ${{ needs.library.result }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          test "$LIBRARY" = success || test "$LIBRARY" = skipped || exit 1
+          set -euo pipefail
+          bad=$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key)=\(.value.result)"' <<<"$NEEDS")
+          if [ -n "$bad" ]; then
+            echo "::error::задачи не прошли: $bad"
+            exit 1
+          fi

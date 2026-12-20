@@ -5,14 +5,20 @@ version: "3"
 
 includes:
   go:
-    taskfile: https://github.com/a1exv1/go-platform-ci.git//taskfiles/go.yml?ref=v0.6.0
+    taskfile: https://github.com/a1exv1/go-platform-ci.git//taskfiles/go.yml?ref=v0.7.0
     flatten: true
 
+vars:
+  # Интеграционные тесты генерируют шесть сервисов и прогоняют каждый через задачи
+  # общего CI: это дольше десяти минут по умолчанию.
+  TEST_INTEGRATION_TIMEOUT: 45m
+
 tasks:
-  generate:
-    desc: Кодогенерация
+  fixture:
+    desc: Пересоздать tests/service-http — сервис без connect, который CI прогоняет через go-service.yml
     cmds:
-      - go generate ./...
+      - rm -rf tests/service-http
+      - go run ./cmd/go-platform new tests/service-http --module github.com/a1exv1/go-platform-template/tests/service-http --with http
 
   e2e:
     desc: Сквозной сценарий генератора в чистом контейнере (нужен docker)

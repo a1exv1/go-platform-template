@@ -27,3 +27,6 @@ parts:
   .go-arch-lint.platform.yml: parts/go-arch-lint.yml
   .golangci.platform.yml: parts/golangci.yml
   .platform-tools.platform.yaml: parts/platform-tools.yaml
+notes:
+  - "задайте PG_HOST, PG_DATABASE, PG_USER и PG_PASSWORD: без PG_DATABASE сервис не стартует"
+  - "миграции — каталог migrations: task migrate-new -- <имя>, task migrate; адаптеры — internal/adapter/postgres, пул — in.DB в wire"

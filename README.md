@@ -10,19 +10,19 @@
 
 ```sh
 go run github.com/a1exv1/go-platform-template/cmd/go-platform@v0.1.0 new ./orders \
-  --module github.com/acme/orders --with http,postgres
+  --module github.com/acme/orders --with http
 cd orders
-git init && git add -A && git commit -m "chore: create service from go-platform template"
+git add -A && git commit -m "chore: create service from go-platform template"
 SERVICE_NAME=orders go run ./cmd/orders
 ```
 
-Сервис сразу проходит задачи общего CI: `task lint test tidy-check generate-check arch-lint`.
+`new` создаёт репозиторий git (ветка `main`, без коммита) и печатает следующие шаги: переменные окружения из `.env.example`, первый коммит, проверки, запуск. Сервис сразу проходит задачи общего CI: `task lint test tidy-check generate-check arch-lint`.
 
 ## Команды
 
 | Команда | Что делает |
 |---|---|
-| `new <каталог> --module <путь> [--name <имя>] [--with a,b] [--ci github\|gitlab] [--offline]` | создаёт сервис; каталог должен быть пустым или отсутствовать |
+| `new <каталог> --module <путь> [--name <имя>] [--with a,b]… [--ci github\|gitlab] [--offline] [--no-git]` | создаёт сервис; каталог должен быть пустым или отсутствовать. `--with` можно повторять. `--no-git` — не создавать репозиторий |
 | `add <возможность>… [--with-requires] [--offline] [--allow-dirty]` | добавляет возможности в сервис |
 | `upgrade [--to <версия>] [--offline] [--allow-dirty]` | обновляет сервис до версии шаблона |
 | `detach <возможность> [--allow-dirty]` | замораживает файлы возможности: `add` и `upgrade` их не трогают |
@@ -112,6 +112,8 @@ files:
   - {path: internal/bootstrap/feature_postgres.go, owner: merge}   # platform | service | merge
 parts:                  # путь собираемого файла платформы → часть
   Taskfile.platform.yml: parts/Taskfile.yml
+notes:                  # что дописать автору; печатают new и add
+  - "задайте PG_HOST, PG_DATABASE, PG_USER и PG_PASSWORD"
 ```
 
 Правила:
@@ -134,9 +136,10 @@ parts:                  # путь собираемого файла платф�
 task lint test tidy-check     # быстрые проверки
 task test-integration         # сгенерированные сервисы проходят задачи общего CI; нужны сеть и docker
 task e2e                      # сквозной сценарий в чистом контейнере — условие выпуска
+task fixture                  # пересоздать tests/service-http после правки шаблона
 ```
 
-Интеграционные тесты генерируют базу, каждую возможность поверх базы и полный набор, прогоняют каждое дерево через `task lint test test-integration tidy-check generate-check arch-lint vuln` и запускают собранный сервис. Инварианты «`add` равен `new`», «текст возможности не зависит от набора», детерминированность и `upgrade` на шаблонах-фикстурах проверяют обычные тесты.
+Интеграционные тесты генерируют базу, каждую возможность поверх базы и полный набор, прогоняют каждое дерево через `task lint test test-integration tidy-check generate-check arch-lint vuln` и запускают собранный сервис. `tests/service-http` — сгенерированный сервис без `connect`: CI репозитория прогоняет его через весь `go-service.yml` общего CI, а тест сверяет его с генератором. Инварианты «`add` равен `new`», «текст возможности не зависит от набора», детерминированность и `upgrade` на шаблонах-фикстурах проверяют обычные тесты.
 
 ## Что здесь лежит
 

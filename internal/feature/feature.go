@@ -79,6 +79,7 @@ type Feature struct {
 	Config    []Field           `yaml:"config"`
 	Files     []File            `yaml:"files"`
 	Parts     map[string]string `yaml:"parts"`
+	Notes     []string          `yaml:"notes"` // что дописать автору после добавления; печатают new и add
 
 	Modules []Module `yaml:"-"`
 	Dir     string   `yaml:"-"` // каталог возможности в данных шаблона

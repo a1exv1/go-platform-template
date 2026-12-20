@@ -1,0 +1,15 @@
+# Пишет go-platform. Руками не редактируется.
+template: v0.1.0
+module: github.com/a1exv1/go-platform-template/tests/service-http
+name: service-http
+ci: github
+features:
+  - name: http
+platform_files:
+  ".go-arch-lint.platform.yml": 3cf6f4d6b713a0380539f7ccbc67263497d44ecb2bd1c5420a8d585eba77028a
+  ".golangci.platform.yml": 48640f9dfa963d6fd402b8cd2348b7c578c848764ede4883fa8a89eb5ab70aca
+  Taskfile.platform.yml: 3eaf077c03db09325e695a5ea99901551ff972818e9dcd59f39643a62fefc915
+  internal/bootstrap/features_gen.go: 4233cef185839b0f0ab4f4942648331e9cfc6a330575282e0e6343eb5b66989a
+  internal/bootstrap/infra.go: 1207f136cde2f7cde77d7924091e72975cfbbd6b154fbc841be3256bf2e58c73
+  internal/bootstrap/infra_test.go: 13227470040924efdd3424fdc6362fac674aa44e448bb123e704526ffeb9d380
+  internal/config/features_gen.go: ff8a53074f0384107ceb92e59624e81bd91bd63d21cf9f81caf1f0b9fb04fd30
