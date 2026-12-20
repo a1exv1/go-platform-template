@@ -1,6 +1,6 @@
 # service-http
 
-Сервис на платформе `go-platform`. Создан из шаблона [go-platform-template](https://github.com/a1exv1/go-platform-template) v0.1.0.
+Сервис на платформе `go-platform`. Создан из шаблона [go-platform-template](https://github.com/a1exv1/go-platform-template) v0.1.1.
 
 ## Запуск
 
@@ -38,9 +38,9 @@ SERVICE_NAME=service-http go run ./cmd/service-http
 Версия шаблона и набор возможностей записаны в `.platform.yaml`.
 
 ```sh
-go run github.com/a1exv1/go-platform-template/cmd/go-platform@v0.1.0 features       # что доступно
-go run github.com/a1exv1/go-platform-template/cmd/go-platform@v0.1.0 add postgres   # добавить возможность
-go run github.com/a1exv1/go-platform-template/cmd/go-platform@v0.1.0 check          # файлы платформы не изменены
+go run github.com/a1exv1/go-platform-template/cmd/go-platform@v0.1.1 features       # что доступно
+go run github.com/a1exv1/go-platform-template/cmd/go-platform@v0.1.1 add postgres   # добавить возможность
+go run github.com/a1exv1/go-platform-template/cmd/go-platform@v0.1.1 check          # файлы платформы не изменены
 ```
 
 Чьи файлы:
