@@ -970,7 +970,7 @@ func TestNewInitsGitAndPrintsNextSteps(t *testing.T) {
 	out := tl.ok("new", dir, "--module", "github.com/example/orders", "--offline", "--with", "http,postgres")
 	for _, w := range []string{
 		"Создан репозиторий git", "Дальше:", ".env.example", "git add -A && git commit",
-		"task --trusted-hosts github.com lint test", "SERVICE_NAME=orders go run ./cmd/orders", "add <имя>",
+		"task --trusted-hosts github.com lint test", "SERVICE_NAME=orders go run ./cmd/orders", "task add -- <имя>", "task features", "task upgrade",
 		"http: маршруты регистрируйте в wire", "postgres: задайте PG_HOST",
 	} {
 		if !strings.Contains(out, w) {

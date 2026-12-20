@@ -72,7 +72,7 @@ func (a *app) cmdNew(ctx context.Context, args []string) error {
 		"git add -A && git commit -m \"chore: create service from go-platform template\"",
 		"task --trusted-hosts github.com lint test",
 		fmt.Sprintf("SERVICE_NAME=%s go run ./cmd/%s", name, name),
-		fmt.Sprintf("новая возможность: %s add <имя>; список — команда features", a.runCommand(a.version)),
+		"новая возможность: task add -- <имя>; список — task features; новая версия шаблона — task upgrade",
 	} {
 		fmt.Fprintf(a.stdout, "  %s\n", step)
 	}
