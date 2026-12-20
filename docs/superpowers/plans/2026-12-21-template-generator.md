@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Статус: в работе
+Статус: выполнен, выпуск `v0.1.0`
 
 **Goal:** команда `go-platform` создаёт сервис из шаблона, добавляет возможности и обновляет сервис трёхсторонним слиянием; выпуск `v0.1.0`.
 
@@ -128,10 +128,10 @@ platform_files:
 - `renovate.json`: пресет `library` и `customManagers` — версии модулей в `template/features/*/feature.yaml` (datasource `go`) и закрепление `ci` в `template/template.yaml` (`github-tags`);
 - `CLAUDE.md`: абзац о запрете Go-кода заменить: «Архитектура утверждена дизайном генератора; код — по плану»; добавить раздел о данных шаблона (суффикс `.tmpl`, разделители).
 
-- [ ] Тест `internal/version`: `TestVersionMatchesChangelog` — `Version` равен верхнему разделу `CHANGELOG.md` с версией, либо разделу `[Unreleased]` соответствует следующий выпуск, записанный в `Version`.
-- [ ] Тест `internal/archtest`: пакеты `internal/*` кроме `cli` не импортируют `internal/cli`; `internal/render` не импортирует `os/exec`; в модуле нет зависимостей, кроме `go.yaml.in/yaml/v4`.
-- [ ] `task --trusted-hosts github.com lint test tidy-check vuln` — зелёные.
-- [ ] Коммит `build: add module, ci and release scaffolding`.
+- [x] Тест `internal/version`: `TestVersionMatchesChangelog` — `Version` равен верхнему разделу `CHANGELOG.md` с версией, либо разделу `[Unreleased]` соответствует следующий выпуск, записанный в `Version`.
+- [x] Тест `internal/archtest`: пакеты `internal/*` кроме `cli` не импортируют `internal/cli`; `internal/render` не импортирует `os/exec`; в модуле нет зависимостей, кроме `go.yaml.in/yaml/v4`.
+- [x] `task --trusted-hosts github.com lint test tidy-check vuln` — зелёные.
+- [x] Коммит `build: add module, ci and release scaffolding`.
 
 ## Этап 2. Ядро, база, `new`
 
