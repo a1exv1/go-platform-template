@@ -9,7 +9,7 @@
 Нужны Go 1.26+, git и [Task](https://taskfile.dev) 3.55+.
 
 ```sh
-go run github.com/a1exv1/go-platform-template/cmd/go-platform@v0.1.1 new ./orders \
+go run github.com/a1exv1/go-platform-template/cmd/go-platform@v0.1.2 new ./orders \
   --module github.com/acme/orders --with http
 cd orders
 git add -A && git commit -m "chore: create service from go-platform template"
@@ -33,7 +33,16 @@ SERVICE_NAME=orders go run ./cmd/orders
 
 `add`, `upgrade`, `detach`, `check` и `features` работают в текущем каталоге; другой каталог — флаг `--dir`. Код выхода: 0 — успех, 1 — ошибка или конфликты слияния, 2 — неверный вызов.
 
-Генератор запускают той версии, из которой создан сервис: `go run github.com/a1exv1/go-platform-template/cmd/go-platform@<версия из .platform.yaml> add …`. Обновляет сервис генератор новой версии: `go run …@v0.2.0 upgrade`.
+В сервисе длинную команду набирать не нужно — у него есть задачи, которые сами запускают генератор нужной версии:
+
+```sh
+task features            # возможности шаблона и их состояние в сервисе
+task add -- postgres     # добавить возможность (генератор версии из .platform.yaml)
+task upgrade             # обновить до последней версии шаблона; до заданной — task upgrade TO=vX.Y.Z
+task platform-check      # файлы платформы не изменены
+```
+
+Без задач: генератор запускают той версии, из которой создан сервис (`go run github.com/a1exv1/go-platform-template/cmd/go-platform@<версия из .platform.yaml> add …`), а обновляет сервис генератор новой версии (`go run …@vX.Y.Z upgrade`).
 
 ### Возможности
 
@@ -69,7 +78,7 @@ SERVICE_NAME=orders go run ./cmd/orders
 
 ```yaml
 # Пишет go-platform. Руками не редактируется.
-template: v0.1.1
+template: v0.1.2
 module: github.com/acme/orders
 name: orders
 ci: github

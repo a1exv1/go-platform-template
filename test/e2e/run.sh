@@ -73,6 +73,11 @@ gp new "$B" --module "$SERVICE" --with "$FULL"
 step "сравнение деревьев"
 diff -r -x .git -x go.sum -x .bin -x .task -x .ci-out "$A" "$B" || fail "add по шагам не равен new с полным набором"
 
+step "задачи платформы в сервисе"
+for t in upgrade add features platform-check; do
+  (cd "$A" && task --trusted-hosts github.com --list-all | grep -q "^\* $t:") || fail "нет задачи $t"
+done
+
 step "сервис собирается и проходит свои тесты"
 (cd "$A" && go build ./... && go vet ./... && go test ./...)
 

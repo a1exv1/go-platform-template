@@ -2,4 +2,26 @@
 # Задачи возможностей платформы. Свои задачи — в Taskfile.yml.
 # Задача generate (go generate с инструментами манифеста platform-ci) — общая, из go.yml.
 version: "3"
-tasks: {}
+vars:
+  # Генератор запускается нужной версии сам: для add, features и platform-check — версия
+  # шаблона из .platform.yaml, для upgrade — последняя выпущенная.
+  PLATFORM_GENERATOR: go run github.com/a1exv1/go-platform-template/cmd/go-platform
+  PLATFORM_TEMPLATE:
+    sh: sed -n 's/^template:[[:space:]]*//p' .platform.yaml
+tasks:
+  upgrade:
+    desc: "Обновить сервис до последней версии шаблона; до заданной: TO=vX.Y.Z"
+    cmds:
+    - '{{.PLATFORM_GENERATOR}}@{{.TO | default "latest"}} upgrade {{.CLI_ARGS}}'
+  add:
+    desc: "Добавить возможность платформы: task add -- <имя>"
+    cmds:
+    - "{{.PLATFORM_GENERATOR}}@{{.PLATFORM_TEMPLATE}} add {{.CLI_ARGS}}"
+  features:
+    desc: "Возможности шаблона и их состояние в сервисе"
+    cmds:
+    - "{{.PLATFORM_GENERATOR}}@{{.PLATFORM_TEMPLATE}} features"
+  platform-check:
+    desc: "Проверить, что файлы платформы не изменены"
+    cmds:
+    - "{{.PLATFORM_GENERATOR}}@{{.PLATFORM_TEMPLATE}} check"

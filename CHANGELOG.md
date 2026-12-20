@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-20
+
+### Добавлено
+
+- Задачи сервиса `task upgrade`, `task add -- <имя>`, `task features` и `task platform-check` в `Taskfile.platform.yml`: сами запускают генератор нужной версии (для `upgrade` — последней, для остальных — версии из `.platform.yaml`). Длинную команду `go run …/cmd/go-platform@<версия>` помнить не нужно. Сервис, созданный раньше, получает задачи командой `upgrade`.
+
+### Изменено
+
+- `new` печатает в разделе «Дальше» задачи вместо длинной команды; README сервиса — тоже.
+
 ## [0.1.1] - 2026-12-20
 
 ### Изменено
@@ -25,6 +35,7 @@
 
 Версии, на которых проверен шаблон: Go 1.26, `go-platform-core` v0.5.1, `go-platform-httpserver` v0.1.1, `go-platform-otelx` v0.3.0, `go-platform-connect` v0.1.0, `go-platform-pg` v0.1.1, `go-platform-ci` v0.7.0. Решения — [дизайн](docs/superpowers/specs/2026-12-20-template-generator-design.md), [ADR 0013](docs/adr/0013-template-features.md), [ADR 0014](docs/adr/0014-generator-verified-stack.md).
 
-[Unreleased]: https://github.com/a1exv1/go-platform-template/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/a1exv1/go-platform-template/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/a1exv1/go-platform-template/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/a1exv1/go-platform-template/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/a1exv1/go-platform-template/releases/tag/v0.1.0
