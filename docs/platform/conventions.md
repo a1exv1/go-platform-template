@@ -217,6 +217,7 @@
   .ci-out/
   .go/
   .golangci.yml
+  .go-arch-lint.yml
 
   # Локальное окружение и секреты
   .env
