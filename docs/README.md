@@ -39,6 +39,9 @@ docs/
 - [2026-12-16 — ядро `core`](superpowers/specs/2026-12-16-platform-core-design.md) — исходный дизайн; действующая редакция ведётся в репозитории `go-platform-core`
 - [2026-12-20 — шаблон сервиса и генератор](superpowers/specs/2026-12-20-template-generator-design.md) — утверждён
 
+### Планы
+- [2026-12-21 — генератор `go-platform` и шаблон сервиса](superpowers/plans/2026-12-21-template-generator.md) — в работе
+
 ### Решения (ADR)
 - [0001 — API только proto-first, без REST-транскодирования](adr/0001-api-proto-first.md)
 - [0002 — Конфигурация через env, секреты — SOPS + age в GitOps](adr/0002-secrets-sops.md)
