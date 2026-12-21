@@ -22,7 +22,7 @@ concurrency:
 jobs:
   service:
     name: service
-    uses: a1exv1/go-platform-ci/.github/workflows/go-service.yml@v0.8.0
+    uses: a1exv1/go-platform-ci/.github/workflows/go-service.yml@v0.8.1
     permissions:
       contents: read
       security-events: write # SARIF golangci-lint в code scanning

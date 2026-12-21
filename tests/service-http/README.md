@@ -1,6 +1,6 @@
 # service-http
 
-Сервис на платформе `go-platform`. Создан из шаблона [go-platform-template](https://github.com/a1exv1/go-platform-template) v0.1.2.
+Сервис на платформе `go-platform`. Создан из шаблона [go-platform-template](https://github.com/a1exv1/go-platform-template) v0.1.3.
 
 ## Запуск
 
